@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ainews"
+version = "0.1.0"
+description = "Multi-source AI news aggregator that publishes a daily digest to Telegram"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[project.scripts]
+ainews = "ainews.__main__:main"
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

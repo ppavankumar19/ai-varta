@@ -1,0 +1,25 @@
+[Unit]
+Description=AI News Agent (Telegram bot + scheduler)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ainews
+Group=ainews
+WorkingDirectory=/opt/ai-news-agent
+Environment=AINEWS_HOME=/opt/ai-news-agent
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/ai-news-agent/.venv/bin/ainews run
+Restart=on-failure
+RestartSec=10
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/ai-news-agent/data /opt/ai-news-agent/logs
+
+[Install]
+WantedBy=multi-user.target
