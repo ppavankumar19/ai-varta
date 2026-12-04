@@ -26,13 +26,20 @@ class TelegramPublisher(Publisher):
         self._url = f"https://api.telegram.org/bot{token}/sendMessage"
         self._chat = default_chat_id
         self._client = httpx.Client(timeout=20)
+        self._last_send = 0.0
 
     def send(self, messages: list[str], chat_id: str | int | None = None) -> None:
         target = chat_id or self._chat
-        for i, text in enumerate(messages):
-            self._send_one(target, text)
-            if i < len(messages) - 1:
-                time.sleep(self.SEND_INTERVAL)
+        for text in messages:
+            # Spacing lives here (not between items of one call) because callers send one
+            # message per call so that delivery can be tracked per message.
+            wait = self._last_send + self.SEND_INTERVAL - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                self._send_one(target, text)
+            finally:
+                self._last_send = time.monotonic()
 
     @retry(
         stop=stop_after_attempt(4),

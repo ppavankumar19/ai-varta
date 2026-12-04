@@ -15,11 +15,33 @@ from .base import Fetcher
 log = logging.getLogger(__name__)
 
 
+def _nearby_date(anchor, levels: int = 3) -> datetime | None:
+    """Find <time datetime="..."> inside the link or in its closest containers (a card/teaser)."""
+    node = anchor
+    for _ in range(levels + 1):
+        if node is None:
+            break
+        # Stop once the container holds other links too: we've left this item's card and any
+        # <time> found further up would belong to a different story.
+        if node is not anchor and len(node.find_all("a", href=True)) > 1:
+            break
+        t = node.find("time", attrs={"datetime": True}) if hasattr(node, "find") else None
+        if t is not None:
+            try:
+                dt = datetime.fromisoformat(t["datetime"].strip().replace("Z", "+00:00"))
+            except ValueError:
+                return None
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        node = node.parent
+    return None
+
+
 class HtmlFetcher(Fetcher):
     """Last resort for sites without a feed: collect article links from a listing page.
 
     Honours robots.txt. Relies on `link_selector` (CSS) and optional `url_contains`.
-    Publish dates are unknown, so items are stamped 'now' (the URL hash prevents re-posting).
+    The publish date is read from a nearby <time datetime="..."> when the page has one;
+    otherwise it is left unknown (None) and the pipeline decides (see Pipeline.run_ingest).
     """
 
     def _allowed(self, http: Http, url: str) -> bool:
@@ -42,7 +64,6 @@ class HtmlFetcher(Fetcher):
         soup = BeautifulSoup(http.get(src.url).text, "lxml")
         seen: set[str] = set()
         items: list[RawItem] = []
-        now = datetime.now(timezone.utc)
         for a in soup.select(src.link_selector):
             href = a.get("href")
             title = a.get_text(" ", strip=True)
@@ -54,7 +75,7 @@ class HtmlFetcher(Fetcher):
             if url in seen or url.rstrip("/") == src.url.rstrip("/"):
                 continue
             seen.add(url)
-            items.append(RawItem(source=src, title=title, url=url, published=now, text=""))
+            items.append(RawItem(source=src, title=title, url=url, published=_nearby_date(a), text=""))
             if len(items) >= src.max_items:
                 break
         return items

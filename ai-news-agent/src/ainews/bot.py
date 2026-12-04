@@ -158,9 +158,10 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if not _is_admin(c, update):
         return
     st = c.db.stats()
+    tz = ZoneInfo(c.settings.timezone)
     lines = [f"<b>DB</b>: {st['total']} articles · {st['unposted']} unposted · {st['last24h']} new in 24h"]
     for r in c.db.last_fetches():
-        when = datetime.fromtimestamp(r["ts"]).strftime("%d %b %H:%M")
+        when = datetime.fromtimestamp(r["ts"], tz).strftime("%d %b %H:%M")
         icon = "✅" if r["ok"] else "❌"
         extra = f"+{r['new_items']}" if r["ok"] else html.escape((r["error"] or "")[:60])
         lines.append(f"{icon} {html.escape(r['source_id'])} · {when} · {extra}")
@@ -219,11 +220,15 @@ async def digest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             except Exception:
                 log.exception("regional digest '%s' failed", region)
         n, ok = await asyncio.to_thread(publish_daily, c.pipeline, c.publishers)
-        await asyncio.to_thread(c.db.prune, 90)
-        await asyncio.to_thread(c.db.backup, c.settings.db_path.parent / "backups", c.settings.backup_keep)
     except Exception:
         log.exception("digest job crashed")
         n, ok = 0, False
+    # Housekeeping is independent of delivery: a failing backup must not trigger a digest retry.
+    try:
+        await asyncio.to_thread(c.db.prune, 90)
+        await asyncio.to_thread(c.db.backup, c.settings.db_path.parent / "backups", c.settings.backup_keep)
+    except Exception:
+        log.exception("prune/backup after digest failed")
     if ok:
         log.info("daily digest published (%d stories)", n)
         return

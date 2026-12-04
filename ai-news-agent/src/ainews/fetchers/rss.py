@@ -34,11 +34,13 @@ class RssFetcher(Fetcher):
         resp = http.get(src.url, headers=headers)
         if resp.status_code == 304:
             return []
-        db.set_source_state(src.id, resp.headers.get("etag"), resp.headers.get("last-modified"))
 
         parsed = feedparser.parse(resp.content)
         if parsed.bozo and not parsed.entries:
             raise ValueError(f"unparseable feed: {parsed.bozo_exception}")
+        # Save cache validators only after a successful parse; otherwise the next poll would get
+        # 304 Not Modified and silently skip the items we failed to read.
+        db.set_source_state(src.id, resp.headers.get("etag"), resp.headers.get("last-modified"))
 
         items: list[RawItem] = []
         for e in parsed.entries[: src.max_items]:

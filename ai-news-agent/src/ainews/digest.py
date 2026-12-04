@@ -43,18 +43,67 @@ def format_item(a: Article) -> str:
     return "\n".join(lines)
 
 
-def split_messages(blocks: list[str], limit: int = MSG_LIMIT) -> list[str]:
-    messages, cur = [], ""
-    for b in blocks:
-        b = b[:limit]
-        if cur and len(cur) + 2 + len(b) > limit:
-            messages.append(cur)
-            cur = b
+_PARTIAL_ENTITY = re.compile(r"&[#\w]{0,10}$")
+_TAG = re.compile(r"<[^>]+>")
+
+
+def _fit(block: str, limit: int) -> str:
+    """Shrink an oversize block without producing broken Telegram HTML.
+
+    Cutting HTML mid-tag or mid-entity makes Telegram reject the whole message, so oversize
+    blocks lose their markup (text stays escaped) and any half-cut entity at the end."""
+    if len(block) <= limit:
+        return block
+    plain = _TAG.sub("", block)[: limit - 1]
+    return _PARTIAL_ENTITY.sub("", plain) + "…"
+
+
+def split_parts(blocks: list[tuple[str, list]], limit: int = MSG_LIMIT) -> list[tuple[str, list]]:
+    """Pack (text, article_ids) blocks into messages <= limit, keeping track of which
+    articles each message carries (so delivery can be tracked per message)."""
+    parts: list[tuple[str, list]] = []
+    cur, ids = "", []
+    for text, block_ids in blocks:
+        text = _fit(text, limit)
+        if cur and len(cur) + 2 + len(text) > limit:
+            parts.append((cur, ids))
+            cur, ids = text, list(block_ids)
         else:
-            cur = f"{cur}\n\n{b}" if cur else b
+            cur = f"{cur}\n\n{text}" if cur else text
+            ids = ids + list(block_ids)
     if cur:
-        messages.append(cur)
-    return messages
+        parts.append((cur, ids))
+    return parts
+
+
+def split_messages(blocks: list[str], limit: int = MSG_LIMIT) -> list[str]:
+    return [text for text, _ in split_parts([(b, []) for b in blocks], limit)]
+
+
+def build_digest_parts(
+    articles: list[Article],
+    *,
+    now: datetime,
+    region: str | None = None,
+    company: str | None = None,
+) -> list[tuple[str, list]]:
+    """Digest as a list of (message_html, [article ids in that message])."""
+    if not articles:
+        return []
+    filt = " ".join(x for x in [FLAGS.get(region or "", "") + (f" {region.upper()}" if region else ""), company or ""] if x)
+    header = f"🤖 <b>AI Digest</b> — {now:%d %b %Y}" + (f" · {html.escape(filt.strip())}" if filt.strip() else "")
+    blocks: list[tuple[str, list]] = [(header, [])]
+    for kind, label in SECTIONS:
+        items = [a for a in articles if a.kind == kind]
+        if not items:
+            continue
+        formatted = [(format_item(a), [a.id]) for a in items]
+        first_text, first_ids = formatted[0]
+        formatted[0] = (f"<b>{label}</b>\n\n{first_text}", first_ids)  # keep heading glued to first item
+        blocks.extend(formatted)
+    n_src = len({a.source_id for a in articles})
+    blocks.append((f"<i>{len(articles)} stories from {n_src} sources · /latest for more</i>", []))
+    return split_parts(blocks)
 
 
 def build_digest(
@@ -64,18 +113,4 @@ def build_digest(
     region: str | None = None,
     company: str | None = None,
 ) -> list[str]:
-    if not articles:
-        return []
-    filt = " ".join(x for x in [FLAGS.get(region or "", "") + (f" {region.upper()}" if region else ""), company or ""] if x)
-    header = f"🤖 <b>AI Digest</b> — {now:%d %b %Y}" + (f" · {html.escape(filt.strip())}" if filt.strip() else "")
-    blocks = [header]
-    for kind, label in SECTIONS:
-        items = [a for a in articles if a.kind == kind]
-        if not items:
-            continue
-        formatted = [format_item(a) for a in items]
-        formatted[0] = f"<b>{label}</b>\n\n{formatted[0]}"  # keep heading glued to first item
-        blocks.extend(formatted)
-    n_src = len({a.source_id for a in articles})
-    blocks.append(f"<i>{len(articles)} stories from {n_src} sources · /latest for more</i>")
-    return split_messages(blocks)
+    return [text for text, _ in build_digest_parts(articles, now=now, region=region, company=company)]
