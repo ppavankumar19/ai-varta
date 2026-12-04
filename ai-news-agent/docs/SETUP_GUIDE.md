@@ -41,7 +41,7 @@ ainews stats         # database counts + last fetch result per source
 ```
 To keep test data out of the real database, add a scratch path in front of the command, e.g. `DB_PATH=/tmp/test.db ainews ingest`.
 
-## 2. Telegram setup 📐 (not done yet)
+## 2. Telegram setup ✅ (done 2026-12-04: bot @Ai_Vartha_Bot, channel @ai_vartha_news)
 1. In Telegram, talk to **@BotFather** → `/newbot` → copy the token into `TELEGRAM_BOT_TOKEN` in `.env`. Never paste it in chat or commit it.
 2. Create a channel and add the bot as **Administrator** with *Post messages*.
 3. Channel id: `@yourchannel` for a public channel. For a private channel, post a message in it, open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser (before starting the bot), and copy `channel_post.chat.id` (it starts with `-100`).
@@ -49,6 +49,10 @@ To keep test data out of the real database, add a scratch path in front of the c
 5. Set `PUBLISHERS=telegram`, `TIMEZONE` (e.g. `Asia/Kolkata`) and `DIGEST_TIME` (e.g. `08:00`).
 6. Test one real post: `ainews digest --post` (publishes, and marks those stories as posted).
 7. Run the bot locally: `ainews run`, then send `/help` and `/latest` to the bot.
+
+**Links:** some Indian ISPs block or redirect `t.me` (on this network it resolved to an ISP address, not Telegram's 149.154.x.x). Share **`https://telegram.me/<channel>`** instead, or the `@username` to search in the app. The bot is unaffected: it uses `api.telegram.org`.
+
+**`TELEGRAM_CHANNEL_ID` must be the channel, not the bot.** Setting it to the bot's own `@username` makes posting fail. `TELEGRAM_ADMIN_IDS` is *your* user id (from @userinfobot), not the bot's id (the bot id is the number before `:` in the token) and not a phone number.
 
 Only one copy of the bot may run per token. A second copy causes `Conflict: terminated by other getUpdates`.
 
@@ -98,4 +102,7 @@ Then run `ainews check-sources` and restart the bot. Use `ai_filter: true` for f
 | Same story appears twice | Lower `DEDUPE_THRESHOLD` (e.g. 75) |
 | Nothing posted | `ainews stats`; check `PUBLISHERS=telegram`, that the bot is a channel admin, and `TELEGRAM_CHANNEL_ID` |
 | Wrong posting time | Set `TIMEZONE` (IANA name) and `DIGEST_TIME` |
+| Channel link `t.me/...` doesn't open | ISP blocks `t.me`: use `https://telegram.me/<channel>` or search `@<channel>` in Telegram |
+| Posts not visible on other phones | They must **join** the channel; new public channels can take hours to appear in search |
+| Posts disappear after a day | Channel auto-delete is on: Channel → Edit → Auto-delete messages → Off |
 | `No module named ainews` | Activate the venv and run `pip install -e .` from `ai-news-agent/` |

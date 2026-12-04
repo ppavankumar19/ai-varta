@@ -1,0 +1,3 @@
+# Secrets: never commit any .env (the app reads ai-news-agent/.env)
+.env
+**/.env

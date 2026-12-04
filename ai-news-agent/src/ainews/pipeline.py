@@ -114,7 +114,7 @@ class Pipeline:
                 tn = title_norm(it.title)
                 match = None if baseline else find_near_duplicate(tn, recent, self.settings.dedupe_threshold)
                 if match is not None:
-                    self.db.bump_dup(match)
+                    self.db.bump_dup(match, url_hash=h)
                     report.dups += 1
                     continue
                 tags = tag_article(it.title, it.text, src)

@@ -53,6 +53,7 @@ After each ingest, unposted stories from the last 6 h with `score ≥ threshold`
 | `articles` | One row per unique story: url, title, tags (JSON), score, `dup_count`, summary, `published_ts`, `posted_ts`, `breaking_ts` |
 | `source_state` | ETag / Last-Modified per source |
 | `fetch_log` | Every fetch: ok/fail, new item count, error. Powers `/status` and the alert after 3 failures in a row |
+| `dup_urls` | URL hashes of duplicate copies already counted, so re-polling a feed doesn't count the same copy again |
 | `prefs` | Per-chat default region / company for `/latest` |
 
 ## 5. Extension points

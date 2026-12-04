@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS fetch_log(
   source_id TEXT NOT NULL, ts REAL NOT NULL, ok INTEGER NOT NULL,
   new_items INTEGER NOT NULL DEFAULT 0, error TEXT);
 CREATE INDEX IF NOT EXISTS idx_fetch_log_src ON fetch_log(source_id, id);
+CREATE TABLE IF NOT EXISTS dup_urls(
+  url_hash TEXT PRIMARY KEY, article_id INTEGER NOT NULL, ts REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS prefs(
   chat_id INTEGER PRIMARY KEY, region TEXT, company TEXT);
 """
@@ -64,8 +66,12 @@ class Database:
 
     # ---- articles ----
     def article_exists(self, url_hash: str) -> bool:
+        """True if this URL is a stored story OR a copy already counted as a duplicate."""
         with self._lock:
-            r = self._conn.execute("SELECT 1 FROM articles WHERE url_hash=?", (url_hash,)).fetchone()
+            r = self._conn.execute(
+                "SELECT 1 FROM articles WHERE url_hash=? UNION ALL SELECT 1 FROM dup_urls WHERE url_hash=? LIMIT 1",
+                (url_hash, url_hash),
+            ).fetchone()
         return r is not None
 
     def source_has_articles(self, source_id: str) -> bool:
@@ -98,9 +104,19 @@ class Database:
             )
             return int(cur.lastrowid)
 
-    def bump_dup(self, article_id: int, bonus: float = 0.6, max_dups: int = 5) -> None:
-        """Same story seen on another source: more coverage = more important."""
+    def bump_dup(self, article_id: int, bonus: float = 0.6, max_dups: int = 5, url_hash: str | None = None) -> None:
+        """Same story seen on another source: more coverage = more important.
+
+        `url_hash` of the duplicate copy is remembered so the same copy, fetched again on the
+        next poll, is skipped instead of being counted (and boosting the score) once per poll."""
         with self._lock, self._conn:
+            if url_hash is not None:
+                cur = self._conn.execute(
+                    "INSERT OR IGNORE INTO dup_urls(url_hash, article_id, ts) VALUES(?,?,?)",
+                    (url_hash, article_id, time.time()),
+                )
+                if cur.rowcount == 0:  # this copy was already counted
+                    return
             self._conn.execute(
                 """UPDATE articles SET dup_count=dup_count+1,
                    score=score+CASE WHEN dup_count<? THEN ? ELSE 0 END WHERE id=?""",
@@ -238,6 +254,7 @@ class Database:
         with self._lock, self._conn:
             self._conn.execute("DELETE FROM articles WHERE created_ts<?", (cutoff,))
             self._conn.execute("DELETE FROM fetch_log WHERE ts<?", (cutoff,))
+            self._conn.execute("DELETE FROM dup_urls WHERE ts<?", (cutoff,))
 
     # ---- per-chat preferences (bot filters) ----
     def get_prefs(self, chat_id: int) -> tuple[str | None, str | None]:

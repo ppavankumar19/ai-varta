@@ -37,6 +37,8 @@ Items without a date get "now", which makes old posts look fresh. For HTML pages
 `token_sort_ratio` vs `token_set_ratio`: *set* ignores extra words, so "OpenAI launches GPT-6" would match "OpenAI launches GPT-6 mini for phones". *Sort* is stricter.
 
 ### Duplicates are a signal
+**Lesson (2026-12-04): remember what you've already counted.** A duplicate copy was not stored, so its URL was unknown on the next poll, and it was counted again every hour (one story reached `dup_count=4`, +2.4 score instead of +0.6). Spotted because `/ingest` kept saying "1 duplicates" with 0 new items. Fix: store the copy's URL hash in `dup_urls` and treat it as already seen. Any counter fed by polling needs this kind of idempotency.
+
 When 4 outlets cover the same story, it's probably important. So a duplicate isn't just dropped: it adds +0.6 to the original story's score (up to 5 times).
 
 **Lesson (2026-12-04):** in tests, realistic-but-similar fake headlines ("AI lab alpha unveils model 1", "AI lab bravo unveils model 2") were correctly merged by the fuzzy dedupe. Use clearly different headlines in test data.
@@ -71,6 +73,9 @@ At most 3 stories per source, so one busy blog can't fill the whole digest.
 
 ### Bot API vs userbot
 A **bot** (token from @BotFather) is the official, allowed way to post. A **userbot** logs in as a person's account; it breaks Telegram's rules and can get the account banned.
+
+### When a link works for the bot but not for people (2026-12-04)
+`api.telegram.org` (what the bot uses) and `t.me` (share links) are different hosts. On this network `t.me` resolved to an ISP address (49.205.x.x) instead of Telegram (149.154.x.x): **DNS-level blocking**. Diagnose with `getent hosts t.me` / `curl`; work around with `telegram.me`. Also: channel posts only show on other phones after they **join**, and `getChatMemberCount` tells you how many have.
 
 ### Long polling
 The bot repeatedly asks Telegram "any new messages?". It needs **no open port, no domain, no TLS certificate**, unlike webhooks. That's ideal for a single small server.
