@@ -1,0 +1,70 @@
+# PROJECT_STATE — AI Varta
+
+_Last updated: 2026-12-04_
+
+## Current phase
+**Phase 1 (MVP) — code complete, not deployed.** All MVP components and the Phase 2 opt-in features exist and pass tests. On 2026-12-04 a cleanup + bug-fix pass was done on branch `fix/cleanup-and-bugfixes` (`main` untouched). Telegram setup and server deployment have not started.
+
+## Roadmap
+- [x] **P1** Fetchers (RSS/Atom, HTML, HN), normalization, exact + fuzzy dedupe, tagging and scoring, extractive summaries, SQLite, daily digest, bot commands, retries, failure alerts, systemd unit (initial commit `1a7e58e`)
+- [x] **P2 (code)** Breaking alerts, per-region channels, HN source, daily DB backups, Dockerfile, optional Claude summaries, healthcheck ping (initial commit)
+- [x] **Cleanup 2026-12-04** Removed 3× duplicated project copies; fixed 6 bugs; live feed check; 14 regression tests; project docs (this file and its siblings)
+- [ ] **P0 Setup** Telegram bot (@BotFather), channel, admin id, `.env`
+- [ ] **P1 exit** Server deploy; `check-sources` on the server; 3 automatic daily digests in a row with no duplicates
+- [ ] **P2 (data-driven)** After a week of real output: tune weights / keywords / `DEDUPE_THRESHOLD`; ≥80% relevance in a spot check; ≥25 sources; add JP / KR / Middle East / more CN and IN sources
+- [ ] **P3** Embedding clustering, multilingual + translation, weekly roundup, inline buttons / subscriptions, Postgres, dashboard
+
+## Next action
+1. **Owner:** decide whether commits keep the `Co-Authored-By` trailer (the 3 branch commits have it and aren't pushed, so they can be reworded).
+2. **Owner:** commit these docs, push the branch: `git push -u origin fix/cleanup-and-bugfixes`.
+3. Telegram setup (`SETUP_GUIDE.md` §2), then one real `ainews digest --post` to a test channel.
+4. Server deploy (`SETUP_GUIDE.md` §3) and `check-sources` **from the server**: disable whatever still fails.
+5. After ~7 days of digests: review relevance, tune scoring.
+6. Decide later whether to open a PR from the branch into `main` (only when the owner asks).
+
+**Waiting on the owner:** Telegram bot token, channel id, admin user id (put in `ai-news-agent/.env`, never in chat); a server (Ubuntu) with SSH access; preferred `TIMEZONE` and `DIGEST_TIME`; whether to enable Claude summaries (needs `ANTHROPIC_API_KEY`).
+
+## Measured results (2026-12-04, WSL laptop)
+| Check | Result |
+|---|---|
+| Unit + integration tests | **29 passed** (15 original + 14 new), ~4 s |
+| Lint (pyflakes) on `src/` and new tests | clean |
+| `check-sources --all` | **13 / 20 OK** at first; **15 / 20** after fixing the microsoft-ai and arxiv URLs (12 of 17 enabled) |
+| Live ingest | 83 new stories from 12 sources, 0 duplicates on the first run |
+| Second ingest right after | `new=0` (exact dedupe and ETag/304 work) |
+| Live digest | 12 stories, all AI-related after the GOV.UK `ai_filter` fix (before: 3 of 12 off-topic) |
+
+### Source status (2026-12-04)
+| Status | Sources |
+|---|---|
+| ✅ OK | techcrunch-ai, verge-ai, mit-tr-ai, openai-news, google-ai, deepmind, nvidia-blog, huggingface, aws-ml, pandaily, govuk-ai, microsoft-ai (new URL); disabled but OK: hn-ai, anthropic-news, arxiv-cs-ai (new URL) |
+| ❌ Blocked from the laptop | venturebeat-ai (429), importai (403; jack-clark.net mirror also 403), synced (403), euractiv-digital (403, redirects to rapporteur.com), aim-india (timeout / 503). **Re-check from the server.** |
+
+## Known issues
+- 5 enabled sources fail from the laptop (above); India has only one source and it's failing, so the `in` region may be thin.
+- Some company feeds use image alt text as the description ("Three angled card overlays…"), which becomes the extractive summary. Claude summaries avoid it.
+- Rule-based tagging still misses nuance; tone (🟢/🔴) is a rough heuristic.
+- Breaking alerts with several publishers: a story counts as sent if any one publisher accepts it.
+- Feeds are fetched one after another; that's fine up to ~50 sources.
+
+## Session log
+### 2026-12-04
+- Explored the repo; found the project committed 3 times (nested copy + root doc copies).
+- Created branch `fix/cleanup-and-bugfixes`; removed the duplicates (`git rm`).
+- Fixed: partial delivery re-posting stories (per-message tracking); ETag saved before parse; tagging false positives (Meta/meta, Act/act, Bill Gates, Ascend); undated HTML items (`<time>` parsing + first-fetch baseline); `/status` timezone; backup failure triggering a digest retry; HTML broken by truncation.
+- Live feed check; fixed the microsoft-ai (410) and arxiv URLs; `ai_filter` on govuk-ai.
+- Added `tests/test_fixes.py` (14 tests) and updated `implementation.md`.
+- Added the project docs (in `ai-news-agent/docs/`): `AGENTS.md`, `ARCHITECTURE.md`, `LEARNING_LOG.md`, `PROJECT_STATE.md`, `SETUP_GUIDE.md`, `README.md`.
+
+## Environment
+- Dev machine: WSL2 (Linux 6.18), Python 3.12.3
+- Remote: `origin` = `git@github.com:ppavankumar19/ai-varta.git`
+- Database: SQLite at `ai-news-agent/data/ainews.db` (gitignored); backups in `data/backups/`
+
+## Commits
+| Hash | Branch | Message | Pushed |
+|---|---|---|---|
+| `1a7e58e` | main | Initial commit: AI news Telegram agent with scope and implementation docs | ✅ |
+| `88567d7` | fix/cleanup-and-bugfixes | Remove duplicate project copies | ❌ |
+| `e84d25d` | fix/cleanup-and-bugfixes | Fix partial-delivery duplicates, ETag handling, tagging false positives, undated items; add tests | ❌ |
+| `fced004` | fix/cleanup-and-bugfixes | Fix Microsoft/arXiv feed URLs, filter GOV.UK, update docs | ❌ |

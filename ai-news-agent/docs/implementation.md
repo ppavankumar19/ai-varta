@@ -250,7 +250,7 @@ failure logging + alert threshold, Hacker News parsing, breaking-alert threshold
 `check-sources` and `/publish`.
 
 ## 10. Known limitations / honest notes
-- Feed URLs were checked live on 2026-12-04 from a dev machine: 12/19 OK (microsoft-ai and arxiv URLs fixed). venturebeat-ai,
+- Feed URLs were checked live on 2026-12-04 from a dev machine: 13/20 OK, 15/20 after fixing the microsoft-ai and arxiv URLs (12 of 17 enabled). venturebeat-ai,
   importai, synced, aim-india and euractiv-digital were blocked (403/429/timeouts) and may behave differently from the server;
   `check-sources` there decides. Feeds rot: re-run it regularly.
 - Undated items (mostly HTML sources) seen on a source's **first** fetch are stored as already-seen (back-dated, never posted),
