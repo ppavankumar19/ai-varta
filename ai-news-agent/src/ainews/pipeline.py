@@ -12,7 +12,7 @@ import httpx
 from .config import Settings, SourceConfig
 from .db import Database
 from .dedupe import find_near_duplicate
-from .digest import build_digest, format_item
+from .digest import build_digest_parts, format_item
 from .fetchers import get_fetcher
 from .models import Article
 from .net import Http
@@ -36,6 +36,7 @@ class IngestReport:
 class Digest:
     messages: list
     article_ids: list
+    message_ids: list = field(default_factory=list)  # article ids carried by each message
 
 
 def rank_articles(articles: list[Article], now_ts: float, half_life_h: float = 48.0) -> None:
@@ -91,11 +92,19 @@ class Pipeline:
                 continue
 
             new = 0
+            # Undated items on a source's very first fetch (typical for HTML listing pages) are
+            # the site's back catalogue, not news: store them as already-seen with an old
+            # timestamp so they never reach a digest, but later fetches recognise them by URL.
+            first_fetch = not self.db.source_has_articles(src.id)
             for it in items:
-                published = it.published or datetime.now(timezone.utc)
-                pts = min(published.timestamp(), now)  # clamp future-dated items
-                if now - pts > max_age:
-                    continue
+                baseline = it.published is None and first_fetch
+                if baseline:
+                    pts = now - max_age - 1
+                else:
+                    published = it.published or datetime.now(timezone.utc)
+                    pts = min(published.timestamp(), now)  # clamp future-dated items
+                    if now - pts > max_age:
+                        continue
                 if src.ai_filter and not looks_like_ai(f"{it.title} {it.text}"):
                     continue
                 canon = canonical_url(it.url)
@@ -103,7 +112,7 @@ class Pipeline:
                 if self.db.article_exists(h):
                     continue
                 tn = title_norm(it.title)
-                match = find_near_duplicate(tn, recent, self.settings.dedupe_threshold)
+                match = None if baseline else find_near_duplicate(tn, recent, self.settings.dedupe_threshold)
                 if match is not None:
                     self.db.bump_dup(match)
                     report.dups += 1
@@ -118,8 +127,9 @@ class Pipeline:
                         "score": tags.score, "published_ts": pts,
                     }
                 )
-                recent[aid] = tn
-                new += 1
+                if not baseline:
+                    recent[aid] = tn
+                    new += 1
             self.db.log_fetch(src.id, True, new)
             report.new += new
             report.ok_sources += 1
@@ -158,8 +168,12 @@ class Pipeline:
                 if a.summary:
                     self.db.set_summary(a.id, a.summary)
         local_now = datetime.now(ZoneInfo(self.settings.timezone))
-        messages = build_digest(chosen, now=local_now, region=region, company=company)
-        return Digest(messages=messages, article_ids=[a.id for a in chosen])
+        parts = build_digest_parts(chosen, now=local_now, region=region, company=company)
+        return Digest(
+            messages=[text for text, _ in parts],
+            article_ids=[a.id for a in chosen],
+            message_ids=[ids for _, ids in parts],
+        )
 
 
 def publish_daily(
@@ -169,25 +183,36 @@ def publish_daily(
     company: str | None = None,
     mark: bool = True,
 ):
-    """Build the digest from unposted articles and push it to every publisher.
+    """Build the digest from unposted articles and push it to every publisher, message by message.
 
-    Returns (n_articles, ok). Articles are marked posted only if at least one publisher succeeded,
-    so a total delivery failure is retried on the next attempt instead of losing the news.
+    Returns (n_articles_delivered, ok). `ok` means every message reached at least one publisher.
+    Articles are marked posted per delivered message, so after a partial failure (e.g. Telegram
+    down after message 1 of 3) a retry sends only the remaining stories instead of repeating
+    the ones already in the channel. A publisher that fails is skipped for the rest of this run.
     """
     d = pipeline.prepare_digest(region=region, company=company, unposted_only=True)
     if not d.article_ids:
         log.info("no unposted articles; skipping digest")
         return 0, True
-    delivered = 0
-    for pub in publishers:
-        try:
-            pub.send(d.messages)
-            delivered += 1
-        except Exception as exc:
-            log.error("publisher %s failed: %s", getattr(pub, "name", pub), type(exc).__name__)
-    if delivered and mark:
-        pipeline.db.mark_posted(d.article_ids)
-    return len(d.article_ids), bool(delivered)
+    live = list(publishers)
+    delivered_ids: list[int] = []
+    all_ok = True
+    for text, ids in zip(d.messages, d.message_ids):
+        sent = False
+        for pub in list(live):
+            try:
+                pub.send([text])
+                sent = True
+            except Exception as exc:
+                log.error("publisher %s failed: %s", getattr(pub, "name", pub), type(exc).__name__)
+                live.remove(pub)
+        if not sent:
+            all_ok = False
+            break
+        delivered_ids.extend(ids)
+        if mark and ids:
+            pipeline.db.mark_posted(ids)
+    return len(delivered_ids), all_ok
 
 
 def publish_breaking(pipeline: Pipeline, publishers: list) -> int:

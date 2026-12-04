@@ -16,7 +16,8 @@ COMPANIES: dict[str, list[str]] = {
     "OpenAI": [r"openai", r"chatgpt", r"\bgpt-?\d", r"\bsora\b"],
     "Anthropic": [r"anthropic", r"\bclaude\b"],
     "Google": [r"\bgoogle\b", r"deepmind", r"\bgemini\b", r"alphabet"],
-    "Meta": [r"\bmeta\b", r"\bllama\b"],
+    # "(?-i:...)" = case-sensitive: the company "Meta", not the word "meta".
+    "Meta": [r"(?-i:\bMeta\b)", r"\bmeta (ai|platforms)\b", r"\bllama\b"],
     "Microsoft": [r"microsoft", r"copilot", r"azure"],
     "NVIDIA": [r"nvidia", r"\bcuda\b"],
     "Amazon": [r"\bamazon\b", r"\baws\b", r"bedrock"],
@@ -28,7 +29,7 @@ COMPANIES: dict[str, list[str]] = {
     "Baidu": [r"baidu", r"\bernie\b"],
     "Tencent": [r"tencent", r"hunyuan"],
     "ByteDance": [r"bytedance", r"doubao"],
-    "Huawei": [r"huawei", r"ascend"],
+    "Huawei": [r"huawei", r"\bascend \d{3}", r"(?-i:\bAscend\b) (ai|chips?|npus?)"],
     "Samsung": [r"samsung"],
     "Hugging Face": [r"hugging ?face"],
     "Moonshot": [r"moonshot", r"\bkimi\b"],
@@ -49,7 +50,7 @@ REGION_KEYWORDS: dict[str, list[str]] = {
 }
 
 TOPICS: dict[str, str] = {
-    "policy": r"regulat|\blaw\b|\bact\b|\bban(s|ned)?\b|policy|government|executive order|lawsuit|copyright|compliance|legislat|tariff|export control",
+    "policy": r"regulat|\blaw\b|(?-i:\bAct\b)|\bai act\b|\bbills?\b(?! gates)|\bban(s|ned)?\b|policy|government|executive order|lawsuit|copyright|compliance|legislat|tariff|export control",
     "research": r"\bpaper\b|arxiv|\bstudy\b|researchers|benchmark|dataset|state-of-the-art",
     "models": r"\bmodel\b|\bllm\b|open-source|open weights|\brelease[sd]?\b|foundation model|fine-tun",
     "chips": r"\bgpu\b|\bchips?\b|semiconductor|data cent(er|re)|\btpu\b|\bhbm\b",
@@ -72,7 +73,8 @@ BOOSTS: list[tuple[re.Pattern, float]] = [
     for p, pts in [
         (r"\b(launch(es|ed)?|releases?d?|unveil(s|ed)?|announces?|introduc(es|ing)|debuts?)\b", 1.0),
         (r"\bbillion\b|\$\d+(\.\d+)?\s?b\b", 1.5),
-        (r"\b(ban(s|ned)?|law|act|regulat\w+|executive order|bill|fine[sd]?|sues?|lawsuit|probe)\b", 1.0),
+        (r"\b(ban(s|ned)?|law|regulat\w+|executive order|bill(?! gates)|fine[sd]?|sues?|lawsuit|probe)\b"
+         r"|(?-i:\bAct\b)|\bai act\b", 1.0),
         (r"\b(open[- ]source|open weights)\b", 0.5),
         (r"\b(breakthrough|state-of-the-art|record|first)\b", 0.5),
         (r"\b(outage|breach|leak|layoffs?)\b", 0.5),

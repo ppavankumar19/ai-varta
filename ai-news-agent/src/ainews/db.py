@@ -68,11 +68,18 @@ class Database:
             r = self._conn.execute("SELECT 1 FROM articles WHERE url_hash=?", (url_hash,)).fetchone()
         return r is not None
 
+    def source_has_articles(self, source_id: str) -> bool:
+        with self._lock:
+            r = self._conn.execute("SELECT 1 FROM articles WHERE source_id=? LIMIT 1", (source_id,)).fetchone()
+        return r is not None
+
     def recent_titles(self, since_ts: float) -> dict[int, str]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT id, title_norm FROM articles WHERE published_ts>=? OR created_ts>=?",
-                (since_ts, since_ts),
+                # published_ts only: baseline (already-seen, back-dated) items must not take part
+                # in fuzzy dedupe, or they would swallow fresh stories with similar titles.
+                "SELECT id, title_norm FROM articles WHERE published_ts>=?",
+                (since_ts,),
             ).fetchall()
         return {r["id"]: r["title_norm"] for r in rows}
 
