@@ -18,6 +18,10 @@
 # on your server before going live; fix or disable any that fail.
 
 sources:
+  # Live check 2026-12-04 from a dev machine: venturebeat-ai (429), importai (403), synced (403),
+  # aim-india (timeout/503) and euractiv-digital (403, redirects to rapporteur.com) were blocked or
+  # down. They may work from the server: run `ainews check-sources` there and disable any that fail.
+
   # ---------- Industry news (US / global) ----------
   - {id: techcrunch-ai, name: TechCrunch AI, type: rss, url: "https://techcrunch.com/category/artificial-intelligence/feed/", region: us, kind: news, weight: 1.0}
   - {id: verge-ai, name: The Verge AI, type: atom, url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", region: us, kind: news, weight: 0.9}
@@ -29,7 +33,8 @@ sources:
   - {id: openai-news, name: OpenAI, type: rss, url: "https://openai.com/news/rss.xml", region: us, kind: company, weight: 1.5, companies: [OpenAI]}
   - {id: google-ai, name: Google AI Blog, type: rss, url: "https://blog.google/technology/ai/rss/", region: us, kind: company, weight: 1.3, companies: [Google]}
   - {id: deepmind, name: Google DeepMind, type: rss, url: "https://deepmind.google/blog/rss.xml", region: global, kind: company, weight: 1.4, companies: [Google]}
-  - {id: microsoft-ai, name: Microsoft AI, type: rss, url: "https://blogs.microsoft.com/ai/feed/", region: us, kind: company, weight: 1.0, companies: [Microsoft]}
+  # blogs.microsoft.com/ai/feed/ returns 410 Gone (checked 2026-12-04); this is the AI topic feed of Microsoft Source.
+  - {id: microsoft-ai, name: Microsoft AI, type: rss, url: "https://news.microsoft.com/source/topics/ai/feed/", region: us, kind: company, weight: 1.0, companies: [Microsoft]}
   - {id: nvidia-blog, name: NVIDIA Blog, type: rss, url: "https://blogs.nvidia.com/feed/", region: us, kind: company, weight: 1.0, ai_filter: true, companies: [NVIDIA]}
   - {id: huggingface, name: Hugging Face, type: rss, url: "https://huggingface.co/blog/feed.xml", region: global, kind: company, weight: 1.1, companies: [Hugging Face]}
   - {id: aws-ml, name: AWS Machine Learning, type: rss, url: "https://aws.amazon.com/blogs/machine-learning/feed/", region: us, kind: company, weight: 0.8, companies: [Amazon]}
@@ -43,11 +48,12 @@ sources:
 
   # ---------- Policy / government ----------
   - {id: euractiv-digital, name: Euractiv Digital, type: rss, url: "https://www.euractiv.com/section/digital/feed/", region: eu, kind: policy, weight: 1.2, ai_filter: true}
-  - {id: govuk-ai, name: GOV.UK (AI news), type: atom, url: "https://www.gov.uk/search/news-and-communications.atom?keywords=artificial+intelligence", region: uk, kind: policy, weight: 1.3}
+  # GOV.UK keyword search also returns non-AI items (checked 2026-12-04), hence ai_filter.
+  - {id: govuk-ai, name: GOV.UK (AI news), type: atom, url: "https://www.gov.uk/search/news-and-communications.atom?keywords=artificial+intelligence", region: uk, kind: policy, weight: 1.3, ai_filter: true}
 
   # ---------- Disabled by default (enable when you want them) ----------
   # arXiv is high-volume; pair with a high ranking threshold or a dedicated channel.
-  - {id: arxiv-cs-ai, name: arXiv cs.AI, type: rss, url: "http://export.arxiv.org/rss/cs.AI", region: global, kind: research, weight: 0.6, max_items: 15, enabled: false}
+  - {id: arxiv-cs-ai, name: arXiv cs.AI, type: rss, url: "https://rss.arxiv.org/rss/cs.AI", region: global, kind: research, weight: 0.6, max_items: 15, enabled: false}
   # Hacker News (Algolia API): community signal. Stories under 30 points are dropped.
   - {id: hn-ai, name: Hacker News, type: hn, url: "https://hn.algolia.com/api/v1/search_by_date?tags=story&query=AI&hitsPerPage=40", region: global, kind: news, weight: 0.7, ai_filter: true, enabled: false}
   # HTML example: sites without a feed. robots.txt is honoured. Selectors are fragile; verify them.

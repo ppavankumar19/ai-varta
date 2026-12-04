@@ -58,6 +58,7 @@ ai-news-agent/
 │   ├── logging_setup.py       rotating file + stdout, token-safe
 │   └── __main__.py            CLI: run | ingest | digest | check-sources | stats | prune
 ├── tests/test_core.py         15 tests incl. end-to-end ingest→dedupe→digest→publish, breaking alerts, backups
+├── tests/test_fixes.py        14 regression tests: partial delivery, ETag, tagging false positives, undated items
 ├── Dockerfile · docker-compose.yml
 └── deploy/                    install.sh · ainews.service (hardened systemd unit)
 ```
@@ -68,7 +69,7 @@ ai-news-agent/
 | Type | Module | Notes |
 |---|---|---|
 | `rss` / `atom` | `fetchers/rss.py` | feedparser; sends `If-None-Match` / `If-Modified-Since`; a 304 returns nothing |
-| `html` | `fetchers/htmllist.py` | CSS `link_selector` on a listing page; **checks robots.txt**; for sites without feeds |
+| `html` | `fetchers/htmllist.py` | CSS `link_selector` on a listing page; **checks robots.txt**; for sites without feeds. Date from a nearby `<time datetime>` if present |
 | (future) `api` | add a class | Hacker News Algolia, GDELT, NewsAPI etc.; see §7 |
 
 `Http` (`net.py`) enforces ≥1 s between requests to the same host, retries network errors / 429 / 5xx
@@ -123,11 +124,15 @@ or (b) Litestream for continuous replication to S3-compatible storage, or (c) sw
 
 ### 3.7 Delivery
 - `Publisher.send(messages, chat_id=None)` is the plug-in interface. Included: `TelegramPublisher`, `ConsolePublisher`.
-- `PUBLISHERS=telegram,console` sends to several targets. A digest counts as delivered if ≥1 publisher succeeds.
+- `PUBLISHERS=telegram,console` sends to several targets. A message counts as delivered if ≥1 publisher accepts it;
+  a publisher that fails is skipped for the rest of that digest.
 - Telegram: HTML parse mode, previews off, messages ≤3800 chars (hard limit 4096) split on story boundaries with the
-  section heading kept together with its first story, 1.2 s spacing between messages, 429 `retry_after` honoured, 5xx/network retried 4×.
-- **Retry of the whole digest:** if all publishers fail, articles stay unposted; the job reschedules itself in 15 min up to 3 times,
-  then alerts the admins.
+  section heading kept together with its first story, ≥1.2 s between any two sends (also across calls), 429 `retry_after` honoured,
+  5xx/network retried 4×. An oversize block loses its markup instead of being cut mid-tag.
+- **Per-message delivery tracking:** each message knows which stories it carries; stories are marked posted as soon as their
+  message is delivered. If Telegram fails after message 1 of 3, the retry sends only the remaining stories (no duplicates in the channel).
+- **Retry:** if a digest is not fully delivered, the job reschedules itself in 15 min up to 3 times, then alerts the admins.
+  Prune/backup failures after a digest are logged but never trigger a re-send.
 
 ### 3.7a Phase 2 additions
 - **Breaking alerts** (`pipeline.publish_breaking`): runs after every ingest when `BREAKING_THRESHOLD > 0`. Candidates are unposted stories
@@ -238,15 +243,20 @@ FETCHERS["hn"] = HackerNewsFetcher       # then: {id: hn, type: hn, url: "https:
 | **3 – Growth** | 2–4 weeks | Breaking alerts, per-region channels, embeddings clustering, multilingual + translation, weekly roundup, inline buttons / subscriptions, Postgres, dashboard | Defined per feature |
 
 ## 9. Testing
-`pip install -r requirements-dev.txt && pytest -q` (15 tests) — covers URL canonicalisation, fuzzy dedupe, tagging/scoring, AI filter,
+`pip install -r requirements-dev.txt && pytest -q` (29 tests) — covers URL canonicalisation, fuzzy dedupe, tagging/scoring, AI filter,
 summary limits, message splitting, HTML escaping, YAML validity (≥10 enabled sources), full pipeline with a fake HTTP layer
 (ingest → stale/non-AI dropped → near-duplicate merged → idempotent re-run → digest → publish → not re-posted),
-failure logging + alert threshold, Hacker News parsing, breaking-alert threshold/cap/no-repeat, regional digests not consuming stories, backup rotation. Network-dependent checks (live feeds, real Telegram) are done on the server with
+failure logging + alert threshold, Hacker News parsing, breaking-alert threshold/cap/no-repeat, regional digests not consuming stories, backup rotation; plus (test_fixes.py) partial-delivery retry without duplicates, ETag only saved after a good parse, tagging false positives (Meta/meta, Act/act, Bill Gates), HTML `<time>` dates and first-fetch baselining. Network-dependent checks (live feeds, real Telegram) are done on the server with
 `check-sources` and `/publish`.
 
 ## 10. Known limitations / honest notes
-- Feed URLs in `sources.yaml` were written from knowledge of the sites' conventions and **were not verified live** from the build
-  environment (no outbound access). Expect a few to need fixing; `check-sources` tells you which.
-- Rule-based tagging misses nuance (e.g. "Meta" as a word, sarcasm in tone). It is a ranking aid, not ground truth.
+- Feed URLs were checked live on 2026-12-04 from a dev machine: 12/19 OK (microsoft-ai and arxiv URLs fixed). venturebeat-ai,
+  importai, synced, aim-india and euractiv-digital were blocked (403/429/timeouts) and may behave differently from the server;
+  `check-sources` there decides. Feeds rot: re-run it regularly.
+- Undated items (mostly HTML sources) seen on a source's **first** fetch are stored as already-seen (back-dated, never posted),
+  so enabling a scraper doesn't flood the digest with its archive. Later undated items are stamped with the fetch time.
+- Rule-based tagging misses nuance (sarcasm in tone, ambiguous names). It is a ranking aid, not ground truth.
+- Some company feeds put image alt-text in the description (e.g. "Three angled card overlays…"), which then becomes the
+  extractive summary. LLM summaries (`LLM_PROVIDER=anthropic`) avoid this.
 - Single-process, single-instance design: do not run two bots with the same token (Telegram returns a conflict error).
 - Sequential fetching is fine to ~50 sources; beyond that add a thread pool (per-host throttle is already thread-safe).
