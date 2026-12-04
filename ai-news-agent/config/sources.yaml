@@ -45,6 +45,11 @@ sources:
 
   # ---------- India ----------
   - {id: aim-india, name: Analytics India Magazine, type: rss, url: "https://analyticsindiamag.com/feed/", region: in, kind: news, weight: 1.0}
+  # Added 2026-12-04 (all OK in a live check). General tech feeds, so ai_filter keeps only AI items.
+  # LiveMint AI / The Hindu also work but mostly carry global AI news, which would be mislabelled `in`.
+  - {id: et-tech-ai, name: ET Tech AI, type: rss, url: "https://economictimes.indiatimes.com/tech/artificial-intelligence/rssfeeds/119215726.cms", region: in, kind: news, weight: 1.0, ai_filter: true}
+  - {id: inc42, name: Inc42, type: rss, url: "https://inc42.com/feed/", region: in, kind: news, weight: 0.9, ai_filter: true}
+  - {id: medianama, name: MediaNama, type: rss, url: "https://www.medianama.com/feed/", region: in, kind: policy, weight: 1.1, ai_filter: true}
 
   # ---------- Policy / government ----------
   - {id: euractiv-digital, name: Euractiv Digital, type: rss, url: "https://www.euractiv.com/section/digital/feed/", region: eu, kind: policy, weight: 1.2, ai_filter: true}
@@ -56,7 +61,7 @@ sources:
   - {id: arxiv-cs-ai, name: arXiv cs.AI, type: rss, url: "https://rss.arxiv.org/rss/cs.AI", region: global, kind: research, weight: 0.6, max_items: 15, enabled: false}
   # Hacker News (Algolia API): community signal. Stories under 30 points are dropped.
   - {id: hn-ai, name: Hacker News, type: hn, url: "https://hn.algolia.com/api/v1/search_by_date?tags=story&query=AI&hitsPerPage=40", region: global, kind: news, weight: 0.7, ai_filter: true, enabled: false}
-  # HTML example: sites without a feed. robots.txt is honoured. Selectors are fragile; verify them.
-  - {id: anthropic-news, name: Anthropic, type: html, url: "https://www.anthropic.com/news", region: us, kind: company, weight: 1.5, link_selector: "a[href^='/news/']", url_contains: "/news/", companies: [Anthropic], enabled: false}
+  # HTML scraper (no feed). robots.txt allows it; titles from <h3>, dates from <time> (checked 2026-12-04: 21 items, all dated).
+  - {id: anthropic-news, name: Anthropic, type: html, url: "https://www.anthropic.com/news", region: us, kind: company, weight: 1.5, link_selector: "a[href^='/news/']", url_contains: "/news/", companies: [Anthropic]}
   # Template for a new region (e.g. Japan): copy, change id/url/region, run check-sources.
   # - {id: example-jp, name: Example JP AI, type: rss, url: "https://example.jp/ai/feed", region: jp, kind: news}

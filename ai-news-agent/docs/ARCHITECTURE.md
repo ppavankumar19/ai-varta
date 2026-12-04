@@ -28,7 +28,7 @@ The same bot answers on-demand commands such as `/latest cn` or `/latest OpenAI`
 ## 3. Data flow
 
 ### 3.1 Ingest (hourly) ✅ — "collect and store"
-1. **Fetch** (`fetchers/`): one `Fetcher` class per source type: `rss`/`atom` (feedparser), `html` (CSS selector on a listing page; robots.txt checked; date from a nearby `<time datetime>`), `hn` (Hacker News Algolia API, ≥30 points).
+1. **Fetch** (`fetchers/`): one `Fetcher` class per source type: `rss`/`atom` (feedparser), `html` (CSS selector on a listing page; robots.txt checked; headline from a heading inside the link, teaser as summary; date from the card's `<time>`, ISO or readable text), `hn` (Hacker News Algolia API, ≥30 points).
 2. **HTTP** (`net.py`): ≥1 s between requests to the same host; network errors, 429 and 5xx are retried 3× with backoff; conditional GET (ETag / Last-Modified). The ETag is saved only after the feed parses.
 3. **Normalize** (`normalize.py`): HTML → text (1,500-character cap), canonical URL (https, no `www.`, no `utm_*` / tracking parameters, no fragment), `url_hash = sha1(url)`. Items older than 72 h are skipped.
 4. **AI filter** (only for sources with `ai_filter: true`): keep only items matching AI keywords.
