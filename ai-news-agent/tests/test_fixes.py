@@ -251,3 +251,20 @@ def test_html_cards_heading_title_readable_date_and_card_boundary():
 ])
 def test_parse_date(raw, expected):
     assert parse_date(raw) == expected
+
+
+# ---------------------------------------------------------------- duplicate counted once
+def test_same_duplicate_copy_is_counted_once_across_polls():
+    now = _now_rss()
+    feed = ('<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>'
+            f'<item><title>Joint statement on transition to post-quantum cryptography</title>'
+            f'<link>https://a.com/pq</link><pubDate>{now}</pubDate><description>AI labs agree.</description></item>'
+            f'<item><title>Joint statement on the transition to post-quantum cryptography</title>'
+            f'<link>https://b.com/pq</link><pubDate>{now}</pubDate><description>AI labs agree.</description></item>'
+            '</channel></rss>')
+    src = SourceConfig(id="d", name="D", type="rss", url="http://x/feed", region="us", kind="news")
+    p = Pipeline(load_settings(), Database(":memory:"), [src], FakeHttp(feed))
+    reports = [p.run_ingest() for _ in range(3)]           # hourly polls, feed unchanged
+    assert [(r.new, r.dups) for r in reports] == [(1, 1), (0, 0), (0, 0)]
+    (art,) = p.db.candidates(0)
+    assert art.dup_count == 1                               # not 3

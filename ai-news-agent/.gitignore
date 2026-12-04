@@ -7,3 +7,4 @@ data/*.db-*
 logs/*.log*
 *.egg-info/
 .pytest_cache/
+data/backups/

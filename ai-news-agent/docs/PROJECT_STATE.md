@@ -10,14 +10,14 @@ _Last updated: 2026-12-04_
 - [x] **P2 (code)** Breaking alerts, per-region channels, HN source, daily DB backups, Dockerfile, optional Claude summaries, healthcheck ping (initial commit)
 - [x] **Cleanup 2026-12-04** Removed 3× duplicated project copies; fixed 6 bugs; live feed check; 14 regression tests; project docs (this file and its siblings)
 - [x] **Build 2026-12-04** Local venv + console-only `.env`; real database collecting (124 stories, 17 sources); 3 India sources added; Anthropic scraper enabled (headline + readable-date parsing); 37 tests
-- [ ] **P0 Setup** Telegram bot (@BotFather), channel, admin id, `.env`
+- [x] **P0 Setup** Telegram bot @Ai_Vartha_Bot, public channel @ai_vartha_news, `.env` filled; **first digest posted 2026-12-04** (12 stories, 2 messages, publicly visible)
 - [ ] **P1 exit** Server deploy; `check-sources` on the server; 3 automatic daily digests in a row with no duplicates
 - [ ] **P2 (data-driven)** After a week of real output: tune weights / keywords / `DEDUPE_THRESHOLD`; ≥80% relevance in a spot check; ≥25 sources; add JP / KR / Middle East / more CN and IN sources
 - [ ] **P3** Embedding clustering, multilingual + translation, weekly roundup, inline buttons / subscriptions, Postgres, dashboard
 
 ## Next action
 1. **Owner:** decide whether commits keep the `Co-Authored-By` trailer (all branch commits have it and are pushed; removing it means a force-push of the branch).
-2. Telegram setup (`SETUP_GUIDE.md` §2), then one real `ainews digest --post` to a test channel.
+2. ~~Run the bot and test commands~~ done 2026-12-04. Next: deploy to a server for 24/7 (`SETUP_GUIDE.md` §3); fix the #Meta/llama.cpp tag and alt-text summaries.
 3. Server deploy (`SETUP_GUIDE.md` §3) and `check-sources` **from the server**: disable whatever still fails.
 4. After ~7 days of digests: review relevance, tune scoring.
 5. Decide later whether to open a PR from the branch into `main` (only when the owner asks).
@@ -44,6 +44,7 @@ _Last updated: 2026-12-04_
 
 ## Known issues
 - 4 enabled sources fail from the laptop (above).
+- Tagging: `\bllama\b` matches "llama.cpp" → false #Meta tag (seen 2026-12-04).
 - A story's primary region is its source's region, so global AI news from Indian outlets shows up in the India digest (keyword region tags are added on top). A smarter region rule is a later improvement.
 - Some company feeds use image alt text as the description ("Three angled card overlays…"), which becomes the extractive summary. Claude summaries avoid it.
 - Rule-based tagging still misses nuance; tone (🟢/🔴) is a rough heuristic.
@@ -51,6 +52,17 @@ _Last updated: 2026-12-04_
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
 ## Session log
+### 2026-12-04 (bot live on laptop)
+- `ainews run` started; `/help` `/latest` `/sources` `/status` `/ingest` `/publish` all work; admin id 7106049104 confirmed. Second digest published via `/publish` (12 stories).
+- **Bug found from `/ingest` output** ("1 duplicates" every poll): a duplicate copy wasn't remembered, so each poll re-counted it (+0.6 score each time; article 43 reached dup_count 4). Fixed with a `dup_urls` table; regression test added (fails before the fix, passes after). Live DB corrected (dup_count 4→1, score 6.9→5.1) after a backup. Bot restarted: `0 duplicates`.
+- 38 tests pass. Bot runs only while the laptop is on: server deploy is next.
+
+### 2026-12-04 (Telegram)
+- Bot token checked (`getMe`), channel found, bot is admin with Post messages. First config had the bot's own username as the channel: fixed.
+- First digest posted: `published=12 ok=True`; visible at https://telegram.me/s/ai_vartha_news.
+- `t.me` is blocked/redirected by the ISP on this network; `telegram.me` works.
+- Seen in preview: MedGemma story tagged #Meta because of "llama.cpp" (tagging false positive, to fix).
+
 ### 2026-12-04 (build)
 - Created the project venv (`ai-news-agent/.venv`) and a console-only `.env` (gitignored); real database `data/ainews.db` collecting.
 - Added India sources et-tech-ai, inc42, medianama (probed 6; LiveMint AI and The Hindu skipped as mostly global news).
