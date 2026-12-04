@@ -1,16 +1,53 @@
 # AI Varta
 
-AI news collector that posts a daily digest to Telegram.
+An AI news agent for Telegram. It collects AI news from company blogs, AI outlets, regional media and
+government feeds (US, EU, UK, China, India, global), removes duplicates, ranks and summarizes the
+stories, and posts a compact **daily digest to a Telegram channel**. The same bot answers
+`/latest cn`, `/latest OpenAI` and similar commands on demand.
 
-The project lives in [`ai-news-agent/`](ai-news-agent/):
+**Status: code complete, not deployed yet.** All tests pass (29). A live run from a laptop collected
+83 stories from 12 working sources and built a 12-story digest. Telegram setup and server deployment are next.
 
-- [`ai-news-agent/README.md`](ai-news-agent/README.md): quickstart, commands, troubleshooting
-- [`ai-news-agent/docs/scope.md`](ai-news-agent/docs/scope.md): goals, sources, phases, success criteria
-- [`ai-news-agent/docs/implementation.md`](ai-news-agent/docs/implementation.md): architecture, deployment, security
+## Built
+- 20 configured sources (17 enabled) (RSS/Atom, HTML scraper with robots.txt check, Hacker News API); add a source with one YAML line
+- Polite fetching: per-site throttle, retries, conditional GET (ETag / 304)
+- Exact (canonical URL) and fuzzy (headline similarity) de-duplication; wider coverage raises a story's score
+- Rule-based tags: 22 companies, 9 regions, 8 topics, tone, and a transparent importance score
+- Ranking with time decay and a 3-per-source cap
+- Free extractive summaries, or optional Claude summaries with automatic fallback
+- Daily digest in Telegram HTML, delivered message by message, with no re-posts after a partial failure
+- Bot commands: `/latest [region] [company]`, `/region`, `/company`, `/sources`, plus admin `/status` `/ingest` `/publish`
+- Opt-in: breaking alerts, per-region channels, daily DB backups, healthcheck ping
+- Runs as one process with SQLite and no open ports; hardened systemd unit or Docker
+
+## Planned
+- Deploy to an Ubuntu server and run for a week, then tune scoring on real output
+- More regions (JP, KR, Middle East) and multilingual sources
+- Embedding-based story clustering, weekly roundup, subscriptions, dashboard
+
+## Known limitations
+- 5 of the 17 enabled feeds were blocked from a home connection (403/429/timeouts); they need a check from the server.
+- Tagging is rule-based (regex), so it can mislabel a story. It's a ranking aid, not ground truth.
+
+## Quick start
+Needs Python 3.11+.
 
 ```bash
-cd ai-news-agent
+git clone git@github.com:ppavankumar19/ai-varta.git
+cd ai-varta/ai-news-agent
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt && pip install -e .
-pytest -q
+cp .env.example .env        # set PUBLISHERS=console for a local test
+pytest -q                   # 29 passed
+ainews check-sources        # which feeds work from this machine
+ainews ingest && ainews digest
 ```
+
+## Documentation
+- [SETUP_GUIDE.md](ai-news-agent/docs/SETUP_GUIDE.md): setup, Telegram, deployment, troubleshooting
+- [ARCHITECTURE.md](ai-news-agent/docs/ARCHITECTURE.md): design, data flow, code map
+- [PROJECT_STATE.md](ai-news-agent/docs/PROJECT_STATE.md): roadmap, measured results, next steps
+- [LEARNING_LOG.md](ai-news-agent/docs/LEARNING_LOG.md): concepts and lessons
+- [AGENTS.md](ai-news-agent/docs/AGENTS.md): rules for AI coding agents
+- [ai-news-agent/docs/scope.md](ai-news-agent/docs/scope.md): requirements and success criteria
+- [ai-news-agent/docs/implementation.md](ai-news-agent/docs/implementation.md): detailed implementation and security

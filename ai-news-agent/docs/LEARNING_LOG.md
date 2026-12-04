@@ -1,0 +1,88 @@
+# LEARNING_LOG.md — Technical Reference
+
+A running reference for the concepts behind AI Varta. Newest entries go at the top of each section.
+
+---
+
+## 1. Collecting news (ingest) ✅
+
+### RSS / Atom
+Most news sites and company blogs publish a **feed**: an XML file listing their latest posts (title, link, date, short description). Reading feeds is free, stable and allowed, so it beats scraping web pages. `feedparser` reads both RSS 2.0 and Atom.
+
+### Conditional GET (ETag / Last-Modified)
+The server sends a version tag (`ETag`) with the feed. Next time we send it back (`If-None-Match`). If nothing changed, the server replies **304 Not Modified** with no body, which saves bandwidth on both sides.
+- **Lesson (2026-12-04):** save the ETag only *after* the feed is read successfully. Saving it first meant a broken response was remembered as "seen", the next poll got 304, and those items were silently lost.
+
+### Being a polite crawler
+≥1 s between requests to the same site, a real User-Agent, robots.txt respected, retries with growing waits (exponential backoff + jitter). A **403** means "you're not allowed" and a **429** means "too many requests": back off, don't push harder.
+- **Live check (2026-12-04):** 7 of 20 feeds failed from a home/WSL connection: 403 (Substack, Cloudflare-protected sites), 429 (VentureBeat), a timeout, and 410 Gone (Microsoft retired its feed). Feed URLs rot, so `check-sources` has to be re-run regularly, and on the server itself.
+
+### Dates matter
+Items without a date get "now", which makes old posts look fresh. For HTML pages we read a nearby `<time datetime>`. **Lesson (2026-12-04):** when looking for a date near a link, stop once the container holds other links, or you pick up a *neighbouring* story's date (a real bug, caught by a test).
+
+---
+
+## 2. De-duplication ✅
+
+### Two stages
+1. **Exact:** clean the URL into a *canonical* form (https, no `www.`, no `utm_*` tracking parameters, no `#fragment`), hash it with SHA-1, and treat the hash as a unique key in SQLite.
+2. **Fuzzy:** different outlets write different headlines for the same story. `rapidfuzz.token_sort_ratio` sorts the words and compares the strings (0–100). ≥82 = same story.
+
+`token_sort_ratio` vs `token_set_ratio`: *set* ignores extra words, so "OpenAI launches GPT-6" would match "OpenAI launches GPT-6 mini for phones". *Sort* is stricter.
+
+### Duplicates are a signal
+When 4 outlets cover the same story, it's probably important. So a duplicate isn't just dropped: it adds +0.6 to the original story's score (up to 5 times).
+
+**Lesson (2026-12-04):** in tests, realistic-but-similar fake headlines ("AI lab alpha unveils model 1", "AI lab bravo unveils model 2") were correctly merged by the fuzzy dedupe. Use clearly different headlines in test data.
+
+---
+
+## 3. Tagging and ranking ✅
+
+### Rule-based tagging (regex)
+Transparent, free and fast, but literal. Bugs found on 2026-12-04:
+| Pattern | False positive | Fix |
+|---|---|---|
+| `\bmeta\b` (ignore case) | "a meta-analysis" → Meta | Case-sensitive `(?-i:\bMeta\b)` or "meta ai" |
+| `ascend` | "Ascending prices" → Huawei | `ascend \d{3}` (chip model numbers) |
+| `\bact\b` | "Stocks act strangely" → policy | Case-sensitive `Act` (law names), `ai act` |
+| `bill` | "Bill Gates" → policy boost | `bill(?! gates)` (negative lookahead) |
+
+`(?-i:...)` turns case-insensitive matching *off* for one part of a regex. `(?!...)` means "not followed by".
+
+### Time decay
+`rank = score × 0.5^(age_hours / 48)`: a story loses half its rank every 48 hours (a *half-life*). This lets a big story from yesterday still beat a small one from an hour ago, but not forever.
+
+### Diversity cap
+At most 3 stories per source, so one busy blog can't fill the whole digest.
+
+### Source quality beats clever ranking
+**Lesson (2026-12-04):** the GOV.UK "AI" search feed returned "tumble dryer safety" and "Economic Crime Plan". Policy sources get a score bonus, so these took 3 of the 12 slots. The fix was one config line (`ai_filter: true`), not a ranking change. Always look at a real digest.
+
+---
+
+## 4. Delivery (Telegram) ✅
+
+### Bot API vs userbot
+A **bot** (token from @BotFather) is the official, allowed way to post. A **userbot** logs in as a person's account; it breaks Telegram's rules and can get the account banned.
+
+### Long polling
+The bot repeatedly asks Telegram "any new messages?". It needs **no open port, no domain, no TLS certificate**, unlike webhooks. That's ideal for a single small server.
+
+### Limits
+4,096 characters per message (we use 3,800 for safety). Roughly 20 messages per minute to a channel (we space sends ≥1.2 s apart). A **429** response includes `retry_after` seconds, which we wait out.
+
+### Telegram HTML
+Only a few tags are allowed (`<b> <i> <a> <code>`). Every `<`, `>` and `&` that isn't part of a tag must be escaped (`&lt;`, `&gt;`, `&amp;`), or Telegram rejects the **whole message**. So cutting a long message in the middle of a tag or of `&amp;` breaks it. We strip the markup from oversize blocks instead.
+
+### Idempotent delivery
+**Lesson (2026-12-04):** "mark everything posted only if the whole digest was sent" sounds safe, but if message 1 of 3 succeeds and message 2 fails, the retry re-posts message 1. The fix is to track which stories each message carries and mark them posted as soon as *that* message is delivered. General rule: **record progress at the smallest unit that can succeed on its own.**
+
+---
+
+## 5. Python / async patterns ✅
+- **One process, many jobs:** python-telegram-bot's `JobQueue` runs the hourly ingest and the daily digest inside the bot process. No cron needed.
+- **`asyncio.to_thread`:** HTTP and SQLite calls block. Running them in a thread keeps the bot responsive while an ingest runs.
+- **SQLite from threads:** one connection with `check_same_thread=False`, guarded by a lock; WAL mode lets reads and writes overlap.
+- **SQLite online backup:** `conn.backup(other)` copies a live database safely, unlike copying the file while it's being written.
+- **Testing without the network:** a `FakeHttp` class returns a canned feed, so the whole pipeline (ingest → dedupe → digest → publish) is tested in a few seconds. `monkeypatch` swaps functions (e.g. `time.sleep`) during a test.

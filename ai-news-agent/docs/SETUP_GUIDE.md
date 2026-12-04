@@ -1,0 +1,101 @@
+# SETUP_GUIDE.md — AI Varta
+
+Tested on: Windows WSL2 (Linux 6.18), Python 3.12.3. Python 3.11+ is required.
+Production target: one Ubuntu 22.04/24.04 server.
+
+## 1. Local setup ✅ (verified 2026-12-04)
+
+### 1.1 Python environment
+```bash
+cd ~/ai-varta/ai-news-agent
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt     # app deps + pytest
+pip install -e .                        # installs the `ainews` command
+```
+
+### 1.2 Settings
+```bash
+cp .env.example .env
+nano .env        # for local testing set: PUBLISHERS=console
+```
+`.env` is gitignored. Every setting is documented in `.env.example`.
+
+### 1.3 Tests
+```bash
+pytest -q        # expected: 29 passed
+```
+
+### 1.4 Check the feeds
+```bash
+ainews check-sources          # enabled sources only
+ainews check-sources --all    # include disabled ones
+```
+This uses a throwaway in-memory database, so it doesn't change any saved state. On 2026-12-04, from a WSL laptop, 15 of 20 worked after two URL fixes (12 of the 17 enabled) (see `PROJECT_STATE.md`). Fix the URL of a failing source, or set `enabled: false` in `config/sources.yaml`.
+
+### 1.5 Dry run (posts nothing)
+```bash
+ainews ingest        # fetch → dedupe → tag → store   (prints new / dups / ok / failed)
+ainews digest        # print today's digest to the terminal
+ainews stats         # database counts + last fetch result per source
+```
+To keep test data out of the real database, add a scratch path in front of the command, e.g. `DB_PATH=/tmp/test.db ainews ingest`.
+
+## 2. Telegram setup 📐 (not done yet)
+1. In Telegram, talk to **@BotFather** → `/newbot` → copy the token into `TELEGRAM_BOT_TOKEN` in `.env`. Never paste it in chat or commit it.
+2. Create a channel and add the bot as **Administrator** with *Post messages*.
+3. Channel id: `@yourchannel` for a public channel. For a private channel, post a message in it, open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser (before starting the bot), and copy `channel_post.chat.id` (it starts with `-100`).
+4. Your numeric user id: message **@userinfobot** → put it in `TELEGRAM_ADMIN_IDS`.
+5. Set `PUBLISHERS=telegram`, `TIMEZONE` (e.g. `Asia/Kolkata`) and `DIGEST_TIME` (e.g. `08:00`).
+6. Test one real post: `ainews digest --post` (publishes, and marks those stories as posted).
+7. Run the bot locally: `ainews run`, then send `/help` and `/latest` to the bot.
+
+Only one copy of the bot may run per token. A second copy causes `Conflict: terminated by other getUpdates`.
+
+## 3. Server deployment 📐 (not done yet)
+```bash
+# from your machine
+scp -r ai-news-agent user@SERVER:~/
+# on the server
+cd ~/ai-news-agent
+sudo bash deploy/install.sh              # → /opt/ai-news-agent, user 'ainews', venv, systemd unit
+sudo nano /opt/ai-news-agent/.env        # token, channel, admin ids, TIMEZONE, DIGEST_TIME, PUBLISHERS=telegram
+sudo -u ainews env AINEWS_HOME=/opt/ai-news-agent /opt/ai-news-agent/.venv/bin/ainews check-sources
+sudo systemctl enable --now ainews
+journalctl -u ainews -f
+```
+Firewall: `sudo ufw allow OpenSSH && sudo ufw enable`. The bot needs no inbound ports.
+
+**Docker alternative:**
+```bash
+cp .env.example .env && mkdir -p data logs && sudo chown 10001 data logs
+docker compose up -d --build
+```
+
+## 4. Optional features (all in `.env`)
+| Feature | Setting |
+|---|---|
+| Claude summaries | `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=…`, `LLM_MODEL=claude-haiku-5-5` |
+| Breaking alerts | `BREAKING_THRESHOLD=5.5`, `BREAKING_MAX_PER_DAY=3` |
+| Per-region channels | `REGION_CHANNELS=cn=@ai_news_cn,in=@ai_news_in` |
+| Dead-man's switch | `HEALTHCHECK_URL=` (healthchecks.io or an Uptime Kuma push URL) |
+| Hacker News / arXiv | `enabled: true` on `hn-ai` / `arxiv-cs-ai` in `sources.yaml` |
+
+## 5. Add a news source (no code)
+Append one line to `config/sources.yaml`:
+```yaml
+- {id: my-source, name: My Source, type: rss, url: "https://example.com/feed", region: jp, kind: news, weight: 1.0, ai_filter: true}
+```
+Then run `ainews check-sources` and restart the bot. Use `ai_filter: true` for feeds that aren't only about AI.
+
+## 6. Troubleshooting
+| Symptom | Fix |
+|---|---|
+| `check-sources` shows 403 / 429 | The site blocks bots or rate-limits. Try again from the server; otherwise find another feed URL or disable the source |
+| `check-sources` shows 410 Gone | The feed was removed; find the new URL |
+| Off-topic stories in the digest | Add `ai_filter: true` to that source or lower its `weight` |
+| Different stories merged | Raise `DEDUPE_THRESHOLD` (e.g. 88) |
+| Same story appears twice | Lower `DEDUPE_THRESHOLD` (e.g. 75) |
+| Nothing posted | `ainews stats`; check `PUBLISHERS=telegram`, that the bot is a channel admin, and `TELEGRAM_CHANNEL_ID` |
+| Wrong posting time | Set `TIMEZONE` (IANA name) and `DIGEST_TIME` |
+| `No module named ainews` | Activate the venv and run `pip install -e .` from `ai-news-agent/` |
