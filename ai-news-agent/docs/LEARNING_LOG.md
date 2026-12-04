@@ -17,6 +17,12 @@ The server sends a version tag (`ETag`) with the feed. Next time we send it back
 ≥1 s between requests to the same site, a real User-Agent, robots.txt respected, retries with growing waits (exponential backoff + jitter). A **403** means "you're not allowed" and a **429** means "too many requests": back off, don't push harder.
 - **Live check (2026-12-04):** 7 of 20 feeds failed from a home/WSL connection: 403 (Substack, Cloudflare-protected sites), 429 (VentureBeat), a timeout, and 410 Gone (Microsoft retired its feed). Feed URLs rot, so `check-sources` has to be re-run regularly, and on the server itself.
 
+### Scraping real card layouts (2026-12-04)
+The Anthropic news page puts each story in an `<article>` card with a category link, an image link, and a link wrapping `<h3>` headline + `<p>` teaser. A `<time>` shows readable text ("Oct 18, 2026") with no `datetime` attribute. Lessons:
+- **Take the heading, not the whole link text,** or the title becomes "headline + teaser" run together.
+- **Parse readable dates** with a few `strptime` formats; return None rather than guess.
+- **Find a card's edge by meaning, not by counting links.** "Stop at the first container with >1 link" stopped too early (the category and image links live in the same card). The right rule: stop when the container holds a *different story's* link.
+
 ### Dates matter
 Items without a date get "now", which makes old posts look fresh. For HTML pages we read a nearby `<time datetime>`. **Lesson (2026-12-04):** when looking for a date near a link, stop once the container holds other links, or you pick up a *neighbouring* story's date (a real bug, caught by a test).
 

@@ -7,7 +7,7 @@ import pytest
 from ainews.config import SourceConfig, load_settings
 from ainews.db import Database
 from ainews.digest import MSG_LIMIT, split_messages, split_parts
-from ainews.fetchers.htmllist import HtmlFetcher
+from ainews.fetchers.htmllist import HtmlFetcher, parse_date
 from ainews.fetchers.rss import RssFetcher
 from ainews.pipeline import Pipeline, publish_daily
 from ainews.publishers.telegram import TelegramPublisher
@@ -215,3 +215,39 @@ def test_first_fetch_undated_items_are_baselined_not_posted():
     http.body = http.body.replace("</body>", '<a href="/news/brand-new">Brand new undated story on the page</a></body>')
     assert p.run_ingest().new == 1
     assert "Brand new undated" in "\n".join(p.prepare_digest(lookback_hours=72).messages)
+
+
+# ---------------------------------------------------------------- card-style listing pages
+CARDS = """<html><body>
+<article><header><a href="/news/category">Announcements</a><time>Oct 18, 2026</time></header>
+  <a href="/news/fund" aria-hidden="true"><img alt="x"></a>
+  <a href="/news/fund"><h3>Investing in the public benefit</h3><p>We are committing shares to a new fund.</p></a>
+</article>
+<article><header><a href="/news/category">Announcements</a></header>
+  <a href="/news/undated"><h3>A story card that shows no date at all</h3></a>
+</article>
+</body></html>"""
+
+
+def test_html_cards_heading_title_readable_date_and_card_boundary():
+    items = HtmlFetcher(_html_src()).fetch(HtmlHttp(CARDS), Database(":memory:"))
+    by_url = {i.url.rsplit("/", 1)[1]: i for i in items}
+    assert set(by_url) == {"fund", "undated"}                 # category link (short text) is not a story
+    fund = by_url["fund"]
+    assert fund.title == "Investing in the public benefit"  # heading only, teaser kept apart
+    assert fund.text == "We are committing shares to a new fund."
+    assert fund.published == datetime(2026, 10, 18, tzinfo=timezone.utc)  # category link didn't stop the search
+    assert by_url["undated"].published is None              # didn't borrow the other card's date
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("2026-10-18T09:30:00Z", datetime(2026, 10, 18, 9, 30, tzinfo=timezone.utc)),
+    ("Oct 18, 2026", datetime(2026, 10, 18, tzinfo=timezone.utc)),
+    ("October 18, 2026", datetime(2026, 10, 18, tzinfo=timezone.utc)),
+    ("18 Oct 2026", datetime(2026, 10, 18, tzinfo=timezone.utc)),
+    ("Sept 3, 2026", datetime(2026, 9, 3, tzinfo=timezone.utc)),
+    ("yesterday", None),
+    ("", None),
+])
+def test_parse_date(raw, expected):
+    assert parse_date(raw) == expected
