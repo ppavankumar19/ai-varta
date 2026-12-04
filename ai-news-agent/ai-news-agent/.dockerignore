@@ -1,7 +1,0 @@
-.git
-.venv
-data
-logs
-.env
-__pycache__
-*.egg-info
