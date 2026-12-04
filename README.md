@@ -1,84 +1,16 @@
-# AI News → Telegram
+# AI Varta
 
-Python agent that collects AI news from company blogs, AI outlets, regional media and government feeds
-(US, EU, UK, China, India, global), removes duplicates, ranks and summarises stories, and posts a compact
-**daily digest to a Telegram channel**. The same bot answers `/latest cn`, `/latest OpenAI`, etc.
+AI news collector that posts a daily digest to Telegram.
 
-- Docs: [`docs/scope.md`](docs/scope.md) (goals, sources, phases) · [`docs/implementation.md`](docs/implementation.md) (architecture, deployment, security, extension)
-- Free by default (RSS + extractive summaries); optional LLM summaries.
-- One process, SQLite, no open ports.
-- Phase 2 included: breaking-news alerts, per-region channels, Hacker News source, daily DB backups, Docker.
+The project lives in [`ai-news-agent/`](ai-news-agent/):
 
-## Quickstart (local test, 5 minutes)
+- [`ai-news-agent/README.md`](ai-news-agent/README.md): quickstart, commands, troubleshooting
+- [`ai-news-agent/docs/scope.md`](ai-news-agent/docs/scope.md): goals, sources, phases, success criteria
+- [`ai-news-agent/docs/implementation.md`](ai-news-agent/docs/implementation.md): architecture, deployment, security
+
 ```bash
+cd ai-news-agent
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt && pip install -e .
-cp .env.example .env            # leave PUBLISHERS=console for now (edit the line)
-ainews check-sources            # which feeds work from this machine?
-ainews ingest                   # fetch + dedupe + tag + store
-ainews digest                   # print the digest
-pytest -q                       # optional: pip install -r requirements-dev.txt first
+pip install -r requirements-dev.txt && pip install -e .
+pytest -q
 ```
-
-## Telegram setup
-1. Talk to **@BotFather** → `/newbot` → copy the token into `TELEGRAM_BOT_TOKEN`.
-2. Create a channel; add the bot as **Administrator** with *Post messages*. Set `TELEGRAM_CHANNEL_ID=@yourchannel`
-   (private channel: use the numeric `-100…` id, see implementation.md §4).
-3. Message **@userinfobot** to get your numeric id → `TELEGRAM_ADMIN_IDS`.
-4. Set `PUBLISHERS=telegram`, `TIMEZONE`, `DIGEST_TIME` in `.env`.
-5. Test posting: `ainews digest --post` (publishes and marks stories as posted).
-
-## Run in production (Ubuntu server)
-```bash
-sudo bash deploy/install.sh          # → /opt/ai-news-agent, user 'ainews', venv, systemd unit
-sudo nano /opt/ai-news-agent/.env
-sudo systemctl enable --now ainews
-journalctl -u ainews -f
-```
-Full step-by-step (including verification and firewall) is in [`docs/implementation.md`](docs/implementation.md) §5.
-
-## Commands
-| CLI | What it does |
-|---|---|
-| `ainews run` | bot + hourly ingest + daily digest (what systemd runs) |
-| `ainews ingest` | fetch all sources once |
-| `ainews digest [--region cn] [--company OpenAI] [--unposted] [--post]` | print or publish a digest |
-| `ainews check-sources [--all]` | test every feed (run this after editing sources) |
-| `ainews backup` | consistent DB copy in `data/backups/` (also automatic after each daily digest) |
-| `ainews stats` / `ainews prune` | health overview / delete data older than 90 days |
-
-| Telegram | |
-|---|---|
-| `/latest [region] [company]` | top stories now |
-| `/region cn` · `/company OpenAI` · `/region all` | save default filters |
-| `/regions` `/companies` `/sources` `/help` | discovery |
-| `/status` `/ingest` `/publish` | admin only |
-
-## Phase 2 features (all opt-in via `.env`)
-- **Breaking alerts:** `BREAKING_THRESHOLD=5.5`, `BREAKING_MAX_PER_DAY=3` – fresh high-scoring stories are posted right after an ingest; they are then left out of the daily digest.
-- **Per-region channels:** `REGION_CHANNELS=cn=@ai_news_cn,in=@ai_news_in` – extra daily digests filtered by region (bot must be admin in each channel). The main digest is unaffected.
-- **Hacker News:** set `enabled: true` on `hn-ai` in `sources.yaml` (type `hn`).
-- **Backups:** automatic after each digest into `data/backups/` (`BACKUP_KEEP=7`).
-- **Docker:** `cp .env.example .env && mkdir -p data logs && sudo chown 10001 data logs && docker compose up -d --build`.
-
-## Add a source (no code)
-Append to `config/sources.yaml`:
-```yaml
-- {id: my-source, name: My Source, type: rss, url: "https://example.com/feed", region: jp, kind: news, weight: 1.0, ai_filter: true}
-```
-then `ainews check-sources` and restart the service. For API-based sources or new delivery channels see
-implementation.md §7.
-
-## Settings
-Everything is in `.env` (see `.env.example`): schedule, digest size, dedupe strictness, LLM on/off, alert thresholds, health-check URL.
-
-## Troubleshooting
-| Symptom | Fix |
-|---|---|
-| `check-sources` FAIL for a feed | URL changed or blocked; find the new feed URL or set `enabled: false` |
-| Nothing posted | `ainews stats`; check `PUBLISHERS=telegram`, bot is channel admin, `TELEGRAM_CHANNEL_ID` correct |
-| `Conflict: terminated by other getUpdates` | Two instances share one token; stop the other |
-| Digest has off-topic items | Add `ai_filter: true` to that source or lower its `weight` |
-| Different stories merged | Raise `DEDUPE_THRESHOLD` (e.g. 88) |
-| Same story appears twice | Lower `DEDUPE_THRESHOLD` (e.g. 75) |
-| Wrong posting time | Set `TIMEZONE` (IANA name) and `DIGEST_TIME` |
