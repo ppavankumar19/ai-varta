@@ -115,6 +115,10 @@ With an LLM configured, plain-text questions in a private chat with the bot get 
 
 **Watching use and abuse (admin):** `/status` shows today's AI calls, failures, tokens and the top chat users by id (never message text). `/ban <id>` makes the bot ignore that user completely; `/unban <id>` undoes it; `/ban` alone lists banned ids. Admins can't be banned. `LLM_PROVIDER=none` turns it off (keyword replies only). User messages are sent to the LLM provider (on Gemini's free tier, Google may use them to improve its products).
 
+### 4b2. Breaking alerts and regional channels
+- **Breaking alerts** are on: `BREAKING_THRESHOLD=4.2`, `BREAKING_MAX_PER_DAY=2` (measured on a week of real data: ~3 alerts a week, e.g. a major model launch or a new AI bill). Raise the threshold for fewer alerts; `0` turns them off.
+- **Regional channels** (e.g. an India-only digest): create a public channel in Telegram (e.g. `@ai_vartha_india`), add the bot as an **admin with "Post messages"**, then set `REGION_CHANNELS=in=@ai_vartha_india` in `.env` (several: `in=@a,cn=@b`) and restart. Each gets its region's digest at `DIGEST_TIME`, before the main channel. Region codes: `/regions`.
+
 ### 4c. When the bot is offline
 - **Users:** the bot's description (shown before Start) says that if it doesn't reply it is briefly offline and will answer when back. Messages sent while it is down are kept by Telegram (up to 24 h) and answered after a restart, with one "Sorry for the slow reply, I was offline" note per chat.
 - **You (alert):** create a free check at healthchecks.io → Period **1 hour**, Grace **30 minutes** → copy the ping URL into `HEALTHCHECK_URL=` → restart. The bot pings after every hourly fetch; if pings stop, healthchecks.io emails you (it can also message you on Telegram: Integrations → Telegram).
