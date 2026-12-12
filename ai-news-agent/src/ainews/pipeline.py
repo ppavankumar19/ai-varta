@@ -164,8 +164,8 @@ class Pipeline:
         chosen = select_diverse(rows, limit or self.settings.digest_size, self.settings.per_source_cap)
         for a in chosen:
             if not a.summary:
-                a.summary = self.summarizer.summarize(a)
-                if a.summary:
+                a.summary, from_llm = self.summarizer.summarize_ex(a)
+                if a.summary and from_llm:  # extractive is recomputed each time, never saved
                     self.db.set_summary(a.id, a.summary)
         local_now = datetime.now(ZoneInfo(self.settings.timezone))
         parts = build_digest_parts(chosen, now=local_now, region=region, company=company)
@@ -231,8 +231,8 @@ def publish_breaking(pipeline: Pipeline, publishers: list) -> int:
     sent = 0
     for a in cands:
         if not a.summary:
-            a.summary = pipeline.summarizer.summarize(a)
-            if a.summary:
+            a.summary, from_llm = pipeline.summarizer.summarize_ex(a)
+            if a.summary and from_llm:
                 pipeline.db.set_summary(a.id, a.summary)
         msg = "🚨 <b>Breaking</b>\n\n" + format_item(a)
         ok = False

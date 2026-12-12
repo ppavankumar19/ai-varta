@@ -46,9 +46,10 @@ class Settings:
     dedupe_threshold: int
     alert_after_failures: int
     publishers: tuple
-    llm_provider: str
-    anthropic_api_key: str
-    llm_model: str
+    llm_provider: str      # none | gemini | anthropic | openai | groq | ollama
+    llm_api_keys: dict     # provider -> key, from GEMINI_API_KEY / ANTHROPIC_API_KEY / ...
+    llm_model: str         # "" = the provider's default (summarizer.PROVIDERS)
+    llm_base_url: str      # "" = the provider's default address (e.g. a remote Ollama)
     healthcheck_url: str
     user_agent: str
     http_min_interval: float
@@ -89,8 +90,14 @@ def load_settings() -> Settings:
         alert_after_failures=int(_get("ALERT_AFTER_FAILURES", "3")),
         publishers=tuple(p.strip() for p in _get("PUBLISHERS", "console").split(",") if p.strip()),
         llm_provider=_get("LLM_PROVIDER", "none").lower(),
-        anthropic_api_key=_get("ANTHROPIC_API_KEY"),
-        llm_model=_get("LLM_MODEL", "claude-haiku-5-5"),
+        llm_api_keys={
+            "gemini": _get("GEMINI_API_KEY"),
+            "anthropic": _get("ANTHROPIC_API_KEY"),
+            "openai": _get("OPENAI_API_KEY"),
+            "groq": _get("GROQ_API_KEY"),
+        },
+        llm_model=_get("LLM_MODEL"),
+        llm_base_url=_get("LLM_BASE_URL"),
         healthcheck_url=_get("HEALTHCHECK_URL"),
         user_agent=_get(
             "USER_AGENT",

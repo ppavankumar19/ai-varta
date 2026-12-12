@@ -1,9 +1,10 @@
-"""CLI: python -m ainews <run|ingest|digest|check-sources|stats|prune>  (or the `ainews` script)."""
+"""CLI: python -m ainews <run|ingest|digest|check-sources|check-llm|stats|prune>  (or the `ainews` script)."""
 from __future__ import annotations
 
 import argparse
 import logging
 import sys
+import time
 
 from .config import load_settings, load_sources
 from .db import Database
@@ -29,6 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--post", action="store_true", help="send via configured PUBLISHERS and mark as posted")
     c = sub.add_parser("check-sources", help="test every source and report item counts")
     c.add_argument("--all", action="store_true", help="include disabled sources")
+    sub.add_parser("check-llm", help="test the LLM summary provider on one stored story (saves and posts nothing)")
     sub.add_parser("stats", help="show database stats and last fetch results")
     sub.add_parser("backup", help="write a consistent copy of the database to data/backups/")
     sub.add_parser("prune", help="delete data older than 90 days")
@@ -45,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     http = Http(settings.user_agent, settings.http_min_interval)
     pipeline = Pipeline(settings, db, sources, http)
 
+    if args.cmd == "check-llm":
+        return _check_llm(pipeline)
     if args.cmd == "run":
         from .bot import AppContext, run_bot
 
@@ -95,6 +99,31 @@ def _check_sources(settings, sources, include_disabled: bool) -> int:
             print(f"FAIL  {s.id:<20} {type(exc).__name__}: {str(exc)[:90]}")
     print(f"\n{bad} failing source(s)")
     return 1 if bad else 0
+
+
+def _check_llm(pipeline) -> int:
+    from .summarizer import extractive_summary
+
+    sm = pipeline.summarizer
+    print(f"Provider: {sm.describe()}")
+    if not sm.use_llm:
+        print("No LLM configured: set LLM_PROVIDER and that provider's key in .env (see the log line above).")
+        return 1
+    stories = [a for a in pipeline.db.candidates(time.time() - 7 * 24 * 3600) if a.text]
+    if not stories:
+        print("No stored story with text yet: run `ainews ingest` first.")
+        return 1
+    a = max(stories, key=lambda x: x.published_ts)
+    print(f"Story:    {a.title}  ({a.source_name})\n")
+    print(f"Free (extractive):\n  {extractive_summary(a.text, a.title) or '(empty)'}\n")
+    t0 = time.monotonic()
+    try:
+        text = sm.llm_summary(a)
+    except Exception as exc:
+        print(f"LLM FAILED after {time.monotonic() - t0:.1f}s: {type(exc).__name__}: {str(exc)[:400]}")
+        return 1
+    print(f"LLM ({time.monotonic() - t0:.1f}s):\n  {text}")
+    return 0
 
 
 if __name__ == "__main__":
