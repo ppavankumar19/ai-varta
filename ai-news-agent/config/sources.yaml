@@ -44,6 +44,16 @@ sources:
   # ---------- China ----------
   - {id: synced, name: Synced, type: rss, url: "https://syncedreview.com/feed/", region: cn, kind: news, weight: 1.1}
   - {id: pandaily, name: Pandaily, type: rss, url: "https://pandaily.com/feed/", region: cn, kind: news, weight: 1.0, ai_filter: true}
+  # Added 2026-12-12: 33 of 50 items AI, 75% about China.
+  - {id: scmp-tech, name: SCMP Tech, type: rss, url: "https://www.scmp.com/rss/36/feed", region: cn, kind: news, weight: 1.0, ai_filter: true}
+
+  # ---------- Japan / Korea / Middle East (added 2026-12-12) ----------
+  # Japan Today and Nikkei Asia also carry world wire news, so their region is global and the
+  # region keywords (Japan, Tokyo, SoftBank...) tag the Japanese stories. Nikkei items have no teaser text.
+  - {id: japan-today-tech, name: Japan Today, type: rss, url: "https://japantoday.com/category/tech/feed", region: global, kind: news, weight: 0.8, ai_filter: true}
+  - {id: nikkei-asia, name: Nikkei Asia, type: rss, url: "https://asia.nikkei.com/rss/feed/nar", region: global, kind: news, weight: 1.0, ai_filter: true}
+  - {id: businesskorea, name: BusinessKorea, type: rss, url: "https://www.businesskorea.co.kr/rss/allArticle.xml", region: kr, kind: news, weight: 1.0, ai_filter: true}
+  - {id: wamda, name: Wamda, type: rss, url: "https://www.wamda.com/feed", region: me, kind: news, weight: 0.9, ai_filter: true}
 
   # ---------- India ----------
   - {id: aim-india, name: Analytics India Magazine, type: rss, url: "https://analyticsindiamag.com/feed/", region: in, kind: news, weight: 1.0}
@@ -51,6 +61,7 @@ sources:
   # LiveMint AI / The Hindu also work but mostly carry global AI news, which would be mislabelled `in`.
   - {id: et-tech-ai, name: ET Tech AI, type: rss, url: "https://economictimes.indiatimes.com/tech/artificial-intelligence/rssfeeds/119215726.cms", region: in, kind: news, weight: 1.0, ai_filter: true}
   - {id: inc42, name: Inc42, type: rss, url: "https://inc42.com/feed/", region: in, kind: news, weight: 0.9, ai_filter: true}
+  - {id: yourstory, name: YourStory, type: rss, url: "https://yourstory.com/feed", region: in, kind: news, weight: 0.9, ai_filter: true}
   - {id: medianama, name: MediaNama, type: rss, url: "https://www.medianama.com/feed/", region: in, kind: policy, weight: 1.1, ai_filter: true}
 
   # ---------- Policy / government ----------
@@ -65,5 +76,7 @@ sources:
   - {id: hn-ai, name: Hacker News, type: hn, url: "https://hn.algolia.com/api/v1/search_by_date?tags=story&query=AI&hitsPerPage=40", region: global, kind: news, weight: 0.7, ai_filter: true, enabled: false}
   # HTML scraper (no feed). robots.txt allows it; titles from <h3>, dates from <time> (checked 2026-12-04: 21 items, all dated).
   - {id: anthropic-news, name: Anthropic, type: html, url: "https://www.anthropic.com/news", region: us, kind: company, weight: 1.5, link_selector: "a[href^='/news/']", url_contains: "/news/", companies: [Anthropic]}
-  # Template for a new region (e.g. Japan): copy, change id/url/region, run check-sources.
+  # Template for a new source: copy, change id/url/region, run check-sources.
   # - {id: example-jp, name: Example JP AI, type: rss, url: "https://example.jp/ai/feed", region: jp, kind: news}
+  # Checked 2026-12-12 and not added: Japan Times, Gulf Business, Arabian Business, TechNode (403 to bots);
+  # KrASIA, JoongAng Daily (404); MENAbytes (no posts for a year); Indian Express AI (200 generic items, 4% India).

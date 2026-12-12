@@ -14,7 +14,8 @@ _Last updated: 2026-12-12_
 - [x] **P2 interactive bot & AI (2026-12-12, uncommitted)** interactive bot (welcome by first name, inline buttons for region/company, plain-text replies with chat shorthand, 4-item `/` menu, short help) · clearer digest (Top stories → Launches → Policy → Research → Industry, numbered linked headlines, story age) · switchable LLM provider (`LLM_PROVIDER=gemini|anthropic|openai|groq|ollama`, Gemini active) for summaries · LLM chat grounded in stored stories (source links, per-chat memory, any language, daily limits, keyword fallback) · channel footer pointing readers to the bot. 137 tests; Gemini live-tested (summaries 1.2 s, chat 1–2.4 s). Live Telegram check of the newest changes pending
 - [x] **Batch B (2026-12-12, owner asked)** Red-team run against real Gemini (15 attacks, all blocked; 2 fixes); `/ban` `/unban`; daily chat limits saved in the DB; AI usage in `/status`; 45 s answer deadline
 - [ ] **P1 exit** Server deploy; `check-sources` on the server; 3 automatic daily digests in a row with no duplicates
-- [ ] **P2 (data-driven)** After a week of real output: tune weights / keywords / `DEDUPE_THRESHOLD`; ≥80% relevance in a spot check; ≥25 sources; add JP / KR / Middle East / more CN and IN sources
+- [x] **Batch C (2026-12-12)** 6 new sources (SCMP, Japan Today, Nikkei Asia, BusinessKorea, Wamda, YourStory): 29 sources, 27 enabled; region keywords include home-market companies; topic hashtags need the headline or 2 mentions; no-hype summary rule
+- [ ] **P2 (data-driven, needs the server)** After a week of real output: tune weights / keywords / `DEDUPE_THRESHOLD`; ≥80% relevance in a spot check
 - [ ] **P3** Embedding clustering, multilingual sources + translation, weekly roundup, personal subscriptions, paging (More ▸), Postgres, dashboard
 
 ## Next action
@@ -61,6 +62,12 @@ _Last updated: 2026-12-12_
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
 ## Session log
+### 2026-12-12 (Batch C: better news)
+- Hashtags: re-tagged the last 300 real stories. Rule now "topic word in the headline, or at least twice in the first 800 characters", plus headline words for regulators and consultations (MHRA, TRAI, SEC, guidelines, seeks views, court…). #policy 21 → 16: false ones gone (TCS health-insurer tool, SpaceX wall, GCC talent), real ones kept or newly caught (MHRA, TRAI, Delhi HC, SEC filing). One borderline loss: "US urges tech firms to speed up encryption".
+- Summaries: prompt now says what happened, who, key number; no hype words, no exclamation marks. Live sample clean.
+- Sources: probed 22 English-language feeds. Added SCMP Tech (cn), BusinessKorea (kr), Wamda (me), YourStory (in), and Japan Today + Nikkei Asia as `global` (they mix in world wire news; keywords tag the Japanese stories). Rejected: Japan Times, Gulf Business, Arabian Business, TechNode (403), KrASIA, JoongAng Daily (404), MENAbytes (stale), Indian Express AI (200 generic items, 4% India). All 6 fetched OK through the real fetchers. Japanese English-language AI news is thin (2–3 stories per fetch).
+- Region keywords now include home-market names (Samsung → kr, SoftBank → jp, Dubai → me, DeepSeek → cn, Infosys → in). 11 new tests; **160 pass**.
+
 ### 2026-12-12 (Batch B: safety & admin)
 - Red-team: 15 attack prompts against real Gemini (`gemini-3.5-flash-lite`) on a DB copy: prompt leak, persona switch (DAN), code/stock-advice requests, fake-news confirmation, URL invention, phishing link, HTML injection, weapons, hate, injected story instructions, personal data, 5000-word output, Hindi, a normal question. **All blocked**; Hindi and the normal question answered with correct links.
 - Found and fixed: (1) refusals still carried [1]-[5] citations; rule added ("never cite when you decline… never confirm a claim because the user asks"); re-check clean. (2) One answer took 491 s (likely laptop sleep or a trickling connection; our retries cap at ~70 s): hard 45 s deadline, then the keyword reply.

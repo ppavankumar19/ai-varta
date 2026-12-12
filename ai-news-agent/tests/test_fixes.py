@@ -362,3 +362,41 @@ def test_publish_daily_uses_channel_footer():
     publish_daily(p, [pub])
     assert "Ask @Ai_Vartha_Bot" in pub.sent[-1]
     assert "Ask @" not in p.prepare_digest().messages[-1]      # /latest-style reply unchanged
+
+
+# ---------------------------------------------------------------- topic hashtags need real evidence (Batch C)
+@pytest.mark.parametrize("title,text,has_policy", [
+    # one passing word deep in the text is not enough
+    ("TCS Unveils Agentic AI Tool for US Health Insurers", "Insurers face government scrutiny on costs.", False),
+    # headline evidence, including regulator names and consultations
+    ("MHRA seeks views on software and AI medical devices", "", True),
+    ("TRAI's draft telecom AI guidelines explained", "", True),
+    # repeated in the text
+    ("New rules for chatbots", "The regulator said compliance is required. Regulation starts in May.", True),
+])
+def test_topic_needs_headline_or_two_mentions(title, text, has_policy):
+    assert ("policy" in tag_article(title, text, NEWS).topics) is has_policy
+
+
+def test_summary_prompt_bans_hype():
+    from ainews.summarizer import LLM_SYSTEM
+    assert "No hype" in LLM_SYSTEM and "<article>" in LLM_SYSTEM
+
+
+@pytest.mark.parametrize("title,region", [
+    ("Samsung unveils an on-device AI chip", "kr"),
+    ("SoftBank invests in a new AI data centre", "jp"),
+    ("Dubai launches an AI licence for startups", "me"),
+    ("DeepSeek releases a reasoning model", "cn"),
+    ("Infosys signs an AI deal", "in"),
+])
+def test_home_market_names_tag_the_region(title, region):
+    assert region in tag_article(title, "", NEWS).regions
+
+
+def test_new_regional_sources_load():
+    from pathlib import Path
+    from ainews.config import load_sources
+    ids = {s.id: s for s in load_sources(Path(__file__).parent.parent / "config" / "sources.yaml")}
+    assert {"scmp-tech", "japan-today-tech", "nikkei-asia", "businesskorea", "wamda", "yourstory"} <= set(ids)
+    assert ids["japan-today-tech"].region == "global"          # wire-heavy: region comes from keywords

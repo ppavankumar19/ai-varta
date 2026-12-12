@@ -122,5 +122,5 @@ After each ingest, unposted stories from the last 6 h with `score ≥ threshold`
 ## 7. Planned 📐
 - LLM-based tagging and ranking (if a week of real output scores below 80% relevance)
 - Embedding-based story clustering instead of fuzzy titles
-- More regions (JP, KR, Middle East), multilingual sources with translation
+- Non-English sources (would need translation of titles)
 - Weekly roundup, personal subscriptions, paging (More ▸), Postgres, a small web dashboard

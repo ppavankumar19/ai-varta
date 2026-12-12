@@ -121,6 +121,8 @@ With an LLM configured, plain-text questions in a private chat with the bot get 
 - A bot cannot reply while its program is stopped; nothing on Telegram's side can send an automatic "I'm down" message. The 08:00 digest is skipped if the bot is not running at 08:00.
 
 ## 5. Add a news source (no code)
+Tip: if an outlet also republishes world wire news, set `region: global`; the region keywords in `tagging.py` then tag only its local stories.
+
 Append one line to `config/sources.yaml`:
 ```yaml
 - {id: my-source, name: My Source, type: rss, url: "https://example.com/feed", region: jp, kind: news, weight: 1.0, ai_filter: true}

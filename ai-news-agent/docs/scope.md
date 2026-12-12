@@ -54,7 +54,7 @@ importance score · extractive summaries · SQLite · daily digest to channel ·
 
 **Phase 2 (implemented, opt-in):** breaking alerts · per-region channels · Hacker News source · daily DB backups · Dockerfile · LLM summaries (env switch) · healthchecks.io ping.
 **Phase 2 (built 2026-12-12, interactive bot & AI):** interactive bot (welcome by first name, inline buttons for region/company, plain-text replies with chat shorthand, 4-item `/` menu, short help) · clearer digest (Top stories → Launches → Policy → Research → Industry, numbered linked headlines, story age) · switchable LLM provider (`LLM_PROVIDER=gemini|anthropic|openai|groq|ollama`, Gemini active) for summaries · LLM chat grounded in stored stories (source links, per-chat memory, any language, daily limits, keyword fallback) · channel footer pointing readers to the bot.
-**Phase 2 (still to do, data-driven):** tune weights/keywords after a week of output · add more regional sources (JP, KR, Middle East).
+**Phase 2 (still to do, data-driven):** tune weights/keywords after a week of output on the server. (JP, KR and Middle East sources added 2026-12-12.)
 
 **Phase 3:** multilingual sources with translation · embeddings-based clustering · weekly
 "what mattered" roundup · Postgres/S3 backup · small web dashboard · personal subscriptions (daily DM) · paging ("More ▸").

@@ -42,22 +42,28 @@ REGION_KEYWORDS: dict[str, list[str]] = {
     "us": [r"white house", r"congress", r"\bnist\b", r"u\.s\.", r"silicon valley", r"\bfcc\b", r"\bftc\b"],
     "eu": [r"european union", r"\beu\b", r"\bai act\b", r"brussels", r"european commission", r"\bai office\b"],
     "uk": [r"\buk\b", r"britain", r"british", r"ai security institute", r"ai safety institute", r"\blondon\b"],
-    "cn": [r"\bchina\b", r"chinese", r"beijing", r"shanghai", r"shenzhen", r"hangzhou"],
-    "in": [r"\bindia\b", r"indian", r"bengaluru", r"bangalore", r"hyderabad", r"meity", r"indiaai"],
-    "jp": [r"\bjapan\b", r"japanese", r"tokyo"],
-    "kr": [r"\bkorea\b", r"korean", r"seoul"],
-    "me": [r"\buae\b", r"saudi", r"abu dhabi", r"\bg42\b", r"\bhumain\b", r"\bqatar\b"],
+    # Place names plus a few home-market companies, so "Samsung unveils..." counts as Korea news.
+    "cn": [r"\bchina\b", r"chinese", r"beijing", r"shanghai", r"shenzhen", r"hangzhou", r"hong kong",
+           r"alibaba", r"baidu", r"tencent", r"deepseek", r"huawei", r"bytedance", r"zhipu"],
+    "in": [r"\bindia\b", r"indian", r"bengaluru", r"bangalore", r"hyderabad", r"meity", r"indiaai",
+           r"mumbai", r"\bdelhi\b", r"chennai", r"\bpune\b", r"infosys", r"\bwipro\b", r"(?-i:\bTCS\b)"],
+    "jp": [r"\bjapan\b", r"japanese", r"tokyo", r"osaka", r"softbank", r"rakuten", r"fujitsu", r"sakana ai",
+           r"(?-i:\bNTT\b)"],
+    "kr": [r"\bkorea\b", r"korean", r"seoul", r"samsung", r"sk hynix", r"\bnaver\b", r"kakao", r"upstage"],
+    "me": [r"\buae\b", r"saudi", r"abu dhabi", r"\bg42\b", r"\bhumain\b", r"\bqatar\b", r"dubai", r"riyadh",
+           r"\bdoha\b", r"bahrain", r"\boman\b", r"\begypt", r"middle east", r"(?-i:\bMENA\b)", r"mbzuai",
+           r"aramco"],
 }
 
 TOPICS: dict[str, str] = {
-    "policy": r"regulat|\blaw\b|(?-i:\bAct\b)|\bai act\b|\bbills?\b(?! gates)|\bban(s|ned)?\b|policy|government|executive order|lawsuit|copyright|compliance|legislat|tariff|export control",
+    "policy": r"regulat|\blaw\b|(?-i:\bAct\b)|\bai act\b|\bbills?\b(?! gates)|\bban(s|ned)?\b|policy|government|executive order|lawsuit|copyright|compliance|legislat|tariff|export control|guidelines?|consultation|seeks views|watchdog|parliament|senate|congress|\bcourt\b|ministry|(?-i:\b(MHRA|TRAI|FTC|SEC|MeitY|CAC|EU Commission)\b)",
     "research": r"\bpaper\b|arxiv|\bstudy\b|researchers|benchmark|dataset|state-of-the-art",
     "models": r"\bmodel\b|\bllm\b|open-source|open weights|\brelease[sd]?\b|foundation model|fine-tun",
     "chips": r"\bgpu\b|\bchips?\b|semiconductor|data cent(er|re)|\btpu\b|\bhbm\b",
-    "funding": r"\braises?\b|funding|series [a-e]\b|valuation|acquir|acquisition|\bipo\b|billion|investment",
+    "funding": r"\braises?\b|funding|series [a-e]\b|valuation|acquir|acquisition|\bipo\b|billion|investment|\$\d+(\.\d+)?\s?(b|bn|m|mn)\b",
     "safety": r"\bsafety\b|alignment|jailbreak|misuse|deepfake|\bbias\b|red[- ]team",
     "agents": r"\bagents?\b|agentic|\bmcp\b|computer use",
-    "products": r"\bapp\b|feature|assistant|copilot|launches|rollout|available",
+    "products": r"\bapp\b|feature|assistant|copilot|launch(es|ed)?|rollout|available|\bbrings\b|integrat|plugs into",
 }
 
 AI_FILTER = re.compile(
@@ -126,7 +132,10 @@ def tag_article(title: str, text: str, source: SourceConfig) -> Tags:
         if code not in regions and any(p.search(head) for p in pats):
             regions.append(code)
 
-    topics = [t for t, rx in _TOPIC_RE.items() if rx.search(head)]
+    # A topic needs to be in the headline, or mentioned at least twice in the text: one passing word
+    # deep in a story ("government", "available") made too many false hashtags.
+    body = text[:800]
+    topics = [t for t, rx in _TOPIC_RE.items() if rx.search(title) or len(rx.findall(body)) >= 2]
     if source.kind in ("policy", "research") and source.kind not in topics:
         topics.insert(0, source.kind)
 
