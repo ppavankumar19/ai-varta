@@ -67,6 +67,10 @@ With an LLM configured (`LLM_PROVIDER`), plain text in private chats goes to `ch
 4. `render_reply`: escapes everything, strips markdown and any model-written URLs, turns `[id]` into numbered links to **our stored URLs** (unknown ids dropped), adds a sources list.
 5. Limits: 3 s cooldown, `CHAT_DAILY_LIMIT_USER` (30) and `CHAT_DAILY_LIMIT_TOTAL` (300) per day, in RAM (reset at midnight in `TIMEZONE` and on restart). Over the limit, failure, or no LLM → keyword replies.
 
+### 3.2e Personal subscriptions (built, unit-tested)
+- `/subscribe [region] [company]` (private chats only) saves a row in `subscriptions` (filter defaults to the chat's `/region` and `/company`); `/unsubscribe` deletes it.
+- At `DIGEST_TIME`, after the channel digest (first attempt only), each subscriber gets the top 8 of the last 24 h for their filter, with the /latest buttons; no matching stories = no message. 0.1 s between messages. A user who blocked the bot (`Forbidden`) is unsubscribed; banned users are skipped.
+
 ### 3.2d Weekly roundup (built, unit-tested, previewed against Gemini)
 - `WEEKLY_ROUNDUP=sun 18:00` (TIMEZONE; `off` disables) → `weekly.py`: top 10 of the last 7 days (ranking with a 7-day half-life, same per-source cap), posted to the main channel; stories are **not** marked posted.
 - With an LLM: a ≤80-word overview of the 3 biggest themes that refers to the list by number (`[2]`); numbers not in the list, URLs and markdown are removed and the text is escaped. LLM down or none → list only. A week with < 3 stories is skipped. Failure → admins are told.
@@ -85,6 +89,7 @@ After each ingest, unposted stories from the last 6 h with `score ≥ threshold`
 | `chat_usage` | AI chat answers per user per day (daily limits survive restarts; only today kept) |
 | `llm_usage` | LLM calls, failures and tokens per day and kind (`summary` / `chat`), shown in `/status` |
 | `banned` | User ids the bot ignores (`/ban`, `/unban`); checked before every handler |
+| `subscriptions` | Chats that get the daily private digest, with their region / company filter |
 
 ## 5. Extension points
 | To add… | Do this |

@@ -64,6 +64,7 @@ _Last updated: 2026-12-12_
 ## Session log
 ### 2026-12-12 (Batch D: features)
 - **More stories ▸** under `/latest`: next 8, numbered on, up to 5 pages, never repeating (page = best of what earlier pages didn't show).
+- **/subscribe** personal daily digest (private chats; own filter; blocked users removed automatically). `/` menu now 5 items.
 - **Weekly roundup** (`WEEKLY_ROUNDUP=sun 18:00`, `ainews weekly [--post]`): top 10 of 7 days + Gemini overview. Live preview on a DB copy: first prompt gave ~150 words touching all 10 stories → capped at 80 words / 3 themes → 58 words, references correct.
 
 ### 2026-12-12 (Batch C: better news)

@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions, Update
 from telegram.constants import ChatAction, ParseMode
-from telegram.error import BadRequest
+from telegram.error import BadRequest, Forbidden
 from telegram.ext import (
     Application, ApplicationHandlerStop, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler,
     TypeHandler, filters,
@@ -37,7 +37,8 @@ HELP = (
     "<i>what's new with OpenAI?</i> · <i>AI news from India</i> · <i>news</i>\n\n"
     "📰 /latest – today's top AI stories (buttons below it change region or company)\n"
     "🌍 /region – always show one region\n"
-    "🏢 /company – always follow one company\n\n"
+    "🏢 /company – always follow one company\n"
+    "🔔 /subscribe – get the top stories here every morning (/unsubscribe to stop)\n\n"
     "<i>More:</i> /regions · /companies · /sources\n"
     "<i>Answers to questions are written by an AI model from the stories I collected. "
     "Tap the links to check the source.</i>"
@@ -332,6 +333,33 @@ async def cmd_company(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         await _reply(update, company_saved_text(match_company(name)))
     else:
         await _reply(update, "I don't follow that company yet. Pick one:", pref_company_keyboard())
+
+
+def _filter_label(region: str | None, company: str | None) -> str:
+    parts = [_region_label(region) if region else "", html.escape(company) if company else ""]
+    return " · ".join(p for p in parts if p) or "all AI news"
+
+
+async def cmd_subscribe(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Daily private digest. /subscribe uses the saved /region and /company; /subscribe in OpenAI overrides."""
+    c = _ctx(context)
+    chat = update.effective_chat
+    if chat.type != "private":
+        await _reply(update, "Subscriptions work in a private chat with me. 🙂")
+        return
+    region, company = parse_filter(context.args or [], c.db.get_prefs(chat.id))
+    c.db.subscribe(chat.id, region, company)
+    await _reply(update, f"🔔 Subscribed! Every day at {html.escape(c.settings.digest_time)} I'll send you the "
+                         f"top stories ({_filter_label(region, company)}).\n"
+                         "Change it with <code>/subscribe India</code> or <code>/subscribe OpenAI</code>; "
+                         "stop with /unsubscribe.")
+
+
+async def cmd_unsubscribe(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    c = _ctx(context)
+    found = c.db.unsubscribe(update.effective_chat.id)
+    await _reply(update, "🔕 Unsubscribed. No more daily messages; /subscribe to start again."
+                 if found else "You weren't subscribed. /subscribe to get the top stories every morning.")
 
 
 async def cmd_regions(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -675,6 +703,38 @@ async def weekly_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         await _notify_admins(context, "⚠️ The weekly roundup could not be posted. Check the logs.")
 
 
+SUBSCRIBER_PAUSE_S = 0.1  # stay far below Telegram's ~30 messages/second
+
+
+async def send_subscriptions(context: ContextTypes.DEFAULT_TYPE) -> int:
+    """The daily private digest for each subscriber (last 24 h, their filter). Users who blocked
+    the bot are unsubscribed. Returns how many people got a message."""
+    c = _ctx(context)
+    sent = 0
+    for row in c.db.subscriptions():
+        chat_id, region, company = row["chat_id"], row["region"], row["company"]
+        if chat_id in _banned(c):
+            continue
+        try:
+            d = await asyncio.to_thread(c.pipeline.prepare_digest, region=region, company=company,
+                                        limit=8, lookback_hours=24)
+            if not d.messages:
+                continue
+            for i, m in enumerate(d.messages):
+                await context.bot.send_message(
+                    chat_id, m, parse_mode=ParseMode.HTML, link_preview_options=NO_PREVIEW,
+                    reply_markup=latest_keyboard(region, company) if i == len(d.messages) - 1 else None)
+                await asyncio.sleep(SUBSCRIBER_PAUSE_S)
+            sent += 1
+        except Forbidden:  # the user blocked the bot or deleted the chat
+            c.db.unsubscribe(chat_id)
+        except Exception as exc:
+            log.warning("subscription digest failed: %s", type(exc).__name__)
+    if sent:
+        log.info("daily subscriptions sent to %d chats", sent)
+    return sent
+
+
 async def digest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     c = _ctx(context)
     attempt = int(context.job.data or 0)
@@ -695,6 +755,11 @@ async def digest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         await asyncio.to_thread(c.db.backup, c.settings.db_path.parent / "backups", c.settings.backup_keep)
     except Exception:
         log.exception("prune/backup after digest failed")
+    if attempt == 0:  # personal digests once, independent of the channel's retries
+        try:
+            await send_subscriptions(context)
+        except Exception:
+            log.exception("subscription digests crashed")
     if ok:
         log.info("daily digest published (%d stories)", n)
         return
@@ -739,6 +804,7 @@ async def _post_init(app: Application) -> None:
             BotCommand("latest", "📰 Today's top AI stories"),
             BotCommand("region", "🌍 Always show one region"),
             BotCommand("company", "🏢 Always follow one company"),
+            BotCommand("subscribe", "🔔 Top stories here every morning"),
             BotCommand("help", "❓ How to use"),
         ]
     )
@@ -761,7 +827,7 @@ def build_application(ctx: AppContext) -> Application:
         ("start", cmd_start), ("help", cmd_help), ("latest", cmd_latest), ("region", cmd_region),
         ("company", cmd_company), ("regions", cmd_regions), ("companies", cmd_companies),
         ("sources", cmd_sources), ("status", cmd_status), ("ingest", cmd_ingest), ("publish", cmd_publish),
-        ("ban", cmd_ban), ("unban", cmd_unban),
+        ("ban", cmd_ban), ("unban", cmd_unban), ("subscribe", cmd_subscribe), ("unsubscribe", cmd_unsubscribe),
     ]:
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(TypeHandler(Update, block_banned), group=-2)  # first: banned users get nothing

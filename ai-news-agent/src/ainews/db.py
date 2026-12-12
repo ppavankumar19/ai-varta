@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS llm_usage(
   day TEXT NOT NULL, kind TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0,
   in_tokens INTEGER NOT NULL DEFAULT 0, out_tokens INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(day, kind));
+CREATE TABLE IF NOT EXISTS subscriptions(
+  chat_id INTEGER PRIMARY KEY, region TEXT, company TEXT, created_ts REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS banned(
   user_id INTEGER PRIMARY KEY, ts REAL NOT NULL, by_admin INTEGER);
 """
@@ -319,6 +321,21 @@ class Database:
                 "SELECT kind, calls, failures, in_tokens, out_tokens FROM llm_usage WHERE day=? ORDER BY kind",
                 (day,),
             ).fetchall()
+
+    def subscribe(self, chat_id: int, region: str | None, company: str | None) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                """INSERT INTO subscriptions(chat_id,region,company,created_ts) VALUES(?,?,?,?)
+                   ON CONFLICT(chat_id) DO UPDATE SET region=excluded.region, company=excluded.company""",
+                (chat_id, region, company, time.time()))
+
+    def unsubscribe(self, chat_id: int) -> bool:
+        with self._lock, self._conn:
+            return self._conn.execute("DELETE FROM subscriptions WHERE chat_id=?", (chat_id,)).rowcount > 0
+
+    def subscriptions(self) -> list[sqlite3.Row]:
+        with self._lock:
+            return self._conn.execute("SELECT chat_id, region, company FROM subscriptions ORDER BY chat_id").fetchall()
 
     def ban(self, user_id: int, by_admin: int | None) -> None:
         with self._lock, self._conn:

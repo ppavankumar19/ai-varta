@@ -55,7 +55,8 @@ Full step-by-step (including verification and firewall) is in [`docs/implementat
 | `/region cn` · `/company OpenAI` · `/region all` | save default filters (`/region` or `/company` alone shows a button picker) |
 | `/start` | greeting with quick-start buttons |
 | plain text (private chat) | with an LLM: any question ("what did Google announce?") → short answer with source links, follow-ups and any language; without: `news` · `OpenAI` · `India` → latest stories. `hi` → greeting |
-| `/help` | how to use (the `/` menu shows only /latest, /region, /company, /help) |
+| `/subscribe [region] [company]` · `/unsubscribe` | private daily message at `DIGEST_TIME` with the top stories of the last 24 h (uses your saved /region and /company unless given) |
+| `/help` | how to use (the `/` menu shows only /latest, /region, /company, /subscribe, /help) |
 | `/regions` `/companies` `/sources` | lists (still work; listed under "More" in /help) |
 | `/status` `/ingest` `/publish` | admin only (`/status` also shows today's AI calls, tokens and top chat users) |
 | `/ban <id>` `/unban <id>` | admin only: the bot ignores a banned user; `/ban` alone lists them |
@@ -68,7 +69,7 @@ Full step-by-step (including verification and firewall) is in [`docs/implementat
 - **Docker:** `cp .env.example .env && mkdir -p data logs && sudo chown 10001 data logs && docker compose up -d --build`.
 
 ## Phase 2: interactive bot & AI (built 2026-12-12)
-- **Easy to use:** welcome by first name with 3 buttons; `/` menu of 4 (`/latest`, `/region`, `/company`, `/help`); region/company buttons under every `/latest`; plain words work (`news`, `India`, `what can u do`).
+- **Easy to use:** welcome by first name with 3 buttons; `/` menu of 5 (`/latest`, `/region`, `/company`, `/subscribe`, `/help`); region/company buttons under every `/latest`; plain words work (`news`, `India`, `what can u do`).
 - **Clearer digest:** 🔥 Top stories first, then Launches → Policy → Research → Industry; numbered, linked headlines with source and age. The channel post ends with "Ask @Ai_Vartha_Bot".
 - **AI summaries + chat (optional):** `LLM_PROVIDER=gemini` + `GEMINI_API_KEY` (or `anthropic`, `openai`, `groq`, `ollama`). Questions in a private chat get short answers from the collected stories, with source links, in the user's language. Limits: `CHAT_DAILY_LIMIT_USER=30`, `CHAT_DAILY_LIMIT_TOTAL=300`. Test: `ainews check-llm`. Details: `docs/SETUP_GUIDE.md` §4a–4b.
 
