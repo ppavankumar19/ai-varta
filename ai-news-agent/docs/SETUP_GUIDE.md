@@ -111,7 +111,9 @@ Only `.env` changes; restart the bot afterwards. Leave `LLM_MODEL=` empty unless
 `ainews check-llm` summarises one stored story with the chosen provider, prints it next to the free summary with the time taken, and saves/posts nothing. A wrong key shows the provider's error there. In normal runs any LLM error falls back to the free summary (logged as a warning). Summaries already in the database are kept; only new stories get LLM summaries.
 
 ### 4b. LLM chat
-With an LLM configured, plain-text questions in a private chat with the bot get conversational answers built from the stored stories, with source links. Daily caps: `CHAT_DAILY_LIMIT_USER=30`, `CHAT_DAILY_LIMIT_TOTAL=300` (in `.env`; reset at midnight and on restart). `LLM_PROVIDER=none` turns it off (keyword replies only). User messages are sent to the LLM provider (on Gemini's free tier, Google may use them to improve its products).
+With an LLM configured, plain-text questions in a private chat with the bot get conversational answers built from the stored stories, with source links. Daily caps: `CHAT_DAILY_LIMIT_USER=30`, `CHAT_DAILY_LIMIT_TOTAL=300` (in `.env`; reset at midnight in `TIMEZONE`; saved in the database, so a restart doesn't reset them). An answer slower than 45 s is dropped and the user gets the normal keyword reply.
+
+**Watching use and abuse (admin):** `/status` shows today's AI calls, failures, tokens and the top chat users by id (never message text). `/ban <id>` makes the bot ignore that user completely; `/unban <id>` undoes it; `/ban` alone lists banned ids. Admins can't be banned. `LLM_PROVIDER=none` turns it off (keyword replies only). User messages are sent to the LLM provider (on Gemini's free tier, Google may use them to improve its products).
 
 ### 4c. When the bot is offline
 - **Users:** the bot's description (shown before Start) says that if it doesn't reply it is briefly offline and will answer when back. Messages sent while it is down are kept by Telegram (up to 24 h) and answered after a restart, with one "Sorry for the slow reply, I was offline" note per chat.

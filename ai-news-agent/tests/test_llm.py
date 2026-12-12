@@ -98,6 +98,7 @@ def test_claude_uses_sdk_with_low_effort():
         def create(self, **kw):
             calls.append(kw)
             return SimpleNamespace(stop_reason="end_turn",
+                                   usage=SimpleNamespace(input_tokens=50, output_tokens=9),
                                    content=[SimpleNamespace(type="thinking", thinking=""),
                                             SimpleNamespace(type="text", text="Claude summary.")])
 

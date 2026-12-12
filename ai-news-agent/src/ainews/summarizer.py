@@ -89,6 +89,7 @@ class Summarizer:
         self._transport = transport  # tests inject a fake transport
         self._client: httpx.Client | None = None
         self._anthropic = None
+        self.usage_hook = None      # set by the pipeline: (kind, ok, in_tokens, out_tokens) -> None
         self.provider_name = settings.llm_provider
         self.provider = PROVIDERS.get(self.provider_name)
         self.model = settings.llm_model or (self.provider.default_model if self.provider else "")
@@ -121,7 +122,7 @@ class Summarizer:
     # ---------------------------------------------------------------- providers
     @retry(stop=stop_after_attempt(2), wait=wait_exponential_jitter(max=10), reraise=True,
            retry=retry_if_exception_type((RetryableLLMError, httpx.TransportError)))
-    def _openai_compatible(self, system: str, messages: list[dict], max_tokens: int) -> str:
+    def _openai_compatible(self, system: str, messages: list[dict], max_tokens: int) -> tuple[str, int, int]:
         if self._client is None:
             self._client = httpx.Client(timeout=30, transport=self._transport)
         base = (self.s.llm_base_url or self.provider.base_url).rstrip("/")
@@ -137,13 +138,15 @@ class Summarizer:
             # The key is in a header, never in the URL or the body, so this message is safe to log.
             err = RetryableLLMError if r.status_code == 429 or r.status_code >= 500 else LLMError
             raise err(f"HTTP {r.status_code} from {self.provider_name}: {r.text[:300]}")
-        choice = (r.json().get("choices") or [{}])[0]
+        data = r.json()
+        choice = (data.get("choices") or [{}])[0]
         text = ((choice.get("message") or {}).get("content") or "").strip()
         if not text:
             raise LLMError(f"empty answer from {self.provider_name} (finish_reason={choice.get('finish_reason')})")
-        return text
+        usage = data.get("usage") or {}
+        return text, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
 
-    def _claude(self, system: str, messages: list[dict], max_tokens: int) -> str:
+    def _claude(self, system: str, messages: list[dict], max_tokens: int) -> tuple[str, int, int]:
         if self._anthropic is None:
             import anthropic  # only needed for this provider
 
@@ -163,16 +166,30 @@ class Summarizer:
         text = " ".join(b.text for b in resp.content if b.type == "text").strip()
         if not text:
             raise LLMError(f"empty answer from Claude (stop_reason={resp.stop_reason})")
-        return text
+        return text, resp.usage.input_tokens, resp.usage.output_tokens
 
-    def complete(self, system: str, messages: list[dict], max_tokens: int = MAX_OUTPUT_TOKENS) -> str:
+    def complete(self, system: str, messages: list[dict], max_tokens: int = MAX_OUTPUT_TOKENS,
+                 kind: str = "summary") -> str:
         """One LLM call: system prompt + user/assistant messages -> text. Raises on any failure.
-        Shared by summaries and the chat assistant (chat.py)."""
+        Shared by summaries and the chat assistant (chat.py). Every call is reported to usage_hook
+        (kind, ok, input tokens, output tokens) so /status can show today's use."""
         if not self.use_llm:
             raise LLMError("no LLM configured (LLM_PROVIDER / key / LLM_MODEL in .env)")
-        if self.provider.api == "anthropic":
-            return self._claude(system, messages, max_tokens)
-        return self._openai_compatible(system, messages, max_tokens)
+        call = self._claude if self.provider.api == "anthropic" else self._openai_compatible
+        try:
+            text, tin, tout = call(system, messages, max_tokens)
+        except Exception:
+            self._report(kind, False, 0, 0)
+            raise
+        self._report(kind, True, tin, tout)
+        return text
+
+    def _report(self, kind: str, ok: bool, tin: int, tout: int) -> None:
+        if self.usage_hook:
+            try:
+                self.usage_hook(kind, ok, tin, tout)
+            except Exception as exc:  # usage numbers must never break an answer
+                log.warning("usage hook failed: %s", exc)
 
     def llm_summary(self, a: Article) -> str:
         """Ask the configured provider for a summary; raises on any failure (used by `ainews check-llm`)."""

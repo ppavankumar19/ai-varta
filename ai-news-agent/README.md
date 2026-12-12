@@ -56,7 +56,8 @@ Full step-by-step (including verification and firewall) is in [`docs/implementat
 | plain text (private chat) | with an LLM: any question ("what did Google announce?") → short answer with source links, follow-ups and any language; without: `news` · `OpenAI` · `India` → latest stories. `hi` → greeting |
 | `/help` | how to use (the `/` menu shows only /latest, /region, /company, /help) |
 | `/regions` `/companies` `/sources` | lists (still work; listed under "More" in /help) |
-| `/status` `/ingest` `/publish` | admin only |
+| `/status` `/ingest` `/publish` | admin only (`/status` also shows today's AI calls, tokens and top chat users) |
+| `/ban <id>` `/unban <id>` | admin only: the bot ignores a banned user; `/ban` alone lists them |
 
 ## Phase 2 features: delivery & operations (all opt-in via `.env`)
 - **Breaking alerts:** `BREAKING_THRESHOLD=5.5`, `BREAKING_MAX_PER_DAY=3` – fresh high-scoring stories are posted right after an ingest; they are then left out of the daily digest.

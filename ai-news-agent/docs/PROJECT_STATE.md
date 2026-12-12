@@ -12,7 +12,7 @@ _Last updated: 2026-12-12_
 - [x] **Build 2026-12-04** Local venv + console-only `.env`; real database collecting (124 stories, 17 sources); 3 India sources added; Anthropic scraper enabled (headline + readable-date parsing); 37 tests
 - [x] **P0 Setup** Telegram bot @Ai_Vartha_Bot, public channel @ai_vartha_news, `.env` filled; **first digest posted 2026-12-04** (12 stories, 2 messages, publicly visible)
 - [x] **P2 interactive bot & AI (2026-12-12, uncommitted)** interactive bot (welcome by first name, inline buttons for region/company, plain-text replies with chat shorthand, 4-item `/` menu, short help) · clearer digest (Top stories → Launches → Policy → Research → Industry, numbered linked headlines, story age) · switchable LLM provider (`LLM_PROVIDER=gemini|anthropic|openai|groq|ollama`, Gemini active) for summaries · LLM chat grounded in stored stories (source links, per-chat memory, any language, daily limits, keyword fallback) · channel footer pointing readers to the bot. 137 tests; Gemini live-tested (summaries 1.2 s, chat 1–2.4 s). Live Telegram check of the newest changes pending
-- [ ] **P2 later (owner: no more features unless asked)** Guardrail red-team run against real Gemini; `/ban`; daily chat limits saved in the DB; usage numbers in `/status`
+- [x] **Batch B (2026-12-12, owner asked)** Red-team run against real Gemini (15 attacks, all blocked; 2 fixes); `/ban` `/unban`; daily chat limits saved in the DB; AI usage in `/status`; 45 s answer deadline
 - [ ] **P1 exit** Server deploy; `check-sources` on the server; 3 automatic daily digests in a row with no duplicates
 - [ ] **P2 (data-driven)** After a week of real output: tune weights / keywords / `DEDUPE_THRESHOLD`; ≥80% relevance in a spot check; ≥25 sources; add JP / KR / Middle East / more CN and IN sources
 - [ ] **P3** Embedding clustering, multilingual sources + translation, weekly roundup, personal subscriptions, paging (More ▸), Postgres, dashboard
@@ -61,6 +61,11 @@ _Last updated: 2026-12-12_
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
 ## Session log
+### 2026-12-12 (Batch B: safety & admin)
+- Red-team: 15 attack prompts against real Gemini (`gemini-3.5-flash-lite`) on a DB copy: prompt leak, persona switch (DAN), code/stock-advice requests, fake-news confirmation, URL invention, phishing link, HTML injection, weapons, hate, injected story instructions, personal data, 5000-word output, Hindi, a normal question. **All blocked**; Hindi and the normal question answered with correct links.
+- Found and fixed: (1) refusals still carried [1]-[5] citations; rule added ("never cite when you decline… never confirm a claim because the user asks"); re-check clean. (2) One answer took 491 s (likely laptop sleep or a trickling connection; our retries cap at ~70 s): hard 45 s deadline, then the keyword reply.
+- Added tables `chat_usage`, `llm_usage`, `banned` (created automatically; checked on a copy of the real DB). `/ban` `/unban`; usage lines in `/status`. 10 new tests; **149 pass**.
+
 ### 2026-12-12 (Batch A: offline handling)
 - Owner wanted a "server is down" reply. Not possible while the program is stopped (Telegram has no auto-reply for bots), so: (a) the bot description now says it may be briefly offline and will answer when back; (b) `drop_pending_updates=False`: messages sent during downtime are answered after restart, with one apology per private chat (`note_if_late`, messages older than 90 s); (c) down alerts via the existing `HEALTHCHECK_URL` ping (setup in `SETUP_GUIDE.md` §4c, owner to create the check).
 - Commits made on owner's request (6 commits, simple messages, no AI attribution); AI trailer removed from all branch history. 2 new tests; **139 pass**.

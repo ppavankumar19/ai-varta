@@ -15,7 +15,7 @@ The same bot answers on-demand commands such as `/latest cn` or `/latest OpenAI`
  ┌──────────────────────── ainews run (one asyncio process, systemd / Docker) ────────────────────────┐
  │                                                                                                      │
  │  bot.py ✅  python-telegram-bot, long polling (outbound only, no webhook / TLS / open port)          │
- │   ├─ command handlers  /latest /region /company /sources /status /ingest /publish                   │
+ │   ├─ command handlers  /latest /region /company /sources /status /ingest /publish /ban /unban       │
  │   ├─ inline buttons    filter pickers under /latest, /region, /company (CallbackQueryHandler) 🚧      │
  │   ├─ plain text        private chats: LLM chat (chat.py) or keyword replies (MessageHandler) 🚧    │
  │   └─ JobQueue scheduler                                                                              │
@@ -77,6 +77,9 @@ After each ingest, unposted stories from the last 6 h with `score ≥ threshold`
 | `fetch_log` | Every fetch: ok/fail, new item count, error. Powers `/status` and the alert after 3 failures in a row |
 | `dup_urls` | URL hashes of duplicate copies already counted, so re-polling a feed doesn't count the same copy again |
 | `prefs` | Per-chat default region / company for `/latest` |
+| `chat_usage` | AI chat answers per user per day (daily limits survive restarts; only today kept) |
+| `llm_usage` | LLM calls, failures and tokens per day and kind (`summary` / `chat`), shown in `/status` |
+| `banned` | User ids the bot ignores (`/ban`, `/unban`); checked before every handler |
 
 ## 5. Extension points
 | To add… | Do this |
@@ -121,4 +124,3 @@ After each ingest, unposted stories from the last 6 h with `score ≥ threshold`
 - Embedding-based story clustering instead of fuzzy titles
 - More regions (JP, KR, Middle East), multilingual sources with translation
 - Weekly roundup, personal subscriptions, paging (More ▸), Postgres, a small web dashboard
-- Chat hardening: red-team run, `/ban`, limits saved in the DB, usage in `/status`

@@ -45,6 +45,15 @@ CREATE TABLE IF NOT EXISTS dup_urls(
   url_hash TEXT PRIMARY KEY, article_id INTEGER NOT NULL, ts REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS prefs(
   chat_id INTEGER PRIMARY KEY, region TEXT, company TEXT);
+CREATE TABLE IF NOT EXISTS chat_usage(
+  day TEXT NOT NULL, user_id INTEGER NOT NULL, answers INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(day, user_id));
+CREATE TABLE IF NOT EXISTS llm_usage(
+  day TEXT NOT NULL, kind TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0,
+  in_tokens INTEGER NOT NULL DEFAULT 0, out_tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(day, kind));
+CREATE TABLE IF NOT EXISTS banned(
+  user_id INTEGER PRIMARY KEY, ts REAL NOT NULL, by_admin INTEGER);
 """
 
 
@@ -254,6 +263,8 @@ class Database:
         with self._lock, self._conn:
             self._conn.execute("DELETE FROM articles WHERE created_ts<?", (cutoff,))
             self._conn.execute("DELETE FROM fetch_log WHERE ts<?", (cutoff,))
+            self._conn.execute("DELETE FROM llm_usage WHERE day<?",
+                               (time.strftime("%Y-%m-%d", time.gmtime(cutoff)),))
             self._conn.execute("DELETE FROM dup_urls WHERE ts<?", (cutoff,))
 
     # ---- per-chat preferences (bot filters) ----
@@ -269,6 +280,58 @@ class Database:
                    ON CONFLICT(chat_id) DO UPDATE SET region=excluded.region, company=excluded.company""",
                 (chat_id, region, company),
             )
+
+    # ------------------------------------------------------------------ chat limits, usage, bans
+    def take_chat_answer(self, day: str, user_id: int, per_user: int, total: int) -> bool:
+        """Count one AI answer for user_id on day, unless a daily limit is reached. Saved, so restarts
+        don't reset the limits. Returns False when a limit is reached."""
+        with self._lock, self._conn:
+            mine = self._conn.execute("SELECT answers FROM chat_usage WHERE day=? AND user_id=?",
+                                      (day, user_id)).fetchone()
+            everyone = self._conn.execute("SELECT COALESCE(SUM(answers),0) n FROM chat_usage WHERE day=?",
+                                          (day,)).fetchone()["n"]
+            if (mine["answers"] if mine else 0) >= per_user or everyone >= total:
+                return False
+            self._conn.execute(
+                """INSERT INTO chat_usage(day,user_id,answers) VALUES(?,?,1)
+                   ON CONFLICT(day,user_id) DO UPDATE SET answers=answers+1""", (day, user_id))
+            self._conn.execute("DELETE FROM chat_usage WHERE day<?", (day,))  # only today matters
+        return True
+
+    def top_chat_users(self, day: str, n: int = 5) -> list[sqlite3.Row]:
+        with self._lock:
+            return self._conn.execute(
+                "SELECT user_id, answers FROM chat_usage WHERE day=? ORDER BY answers DESC LIMIT ?", (day, n)
+            ).fetchall()
+
+    def add_llm_usage(self, day: str, kind: str, ok: bool, in_tokens: int = 0, out_tokens: int = 0) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                """INSERT INTO llm_usage(day,kind,calls,failures,in_tokens,out_tokens) VALUES(?,?,1,?,?,?)
+                   ON CONFLICT(day,kind) DO UPDATE SET calls=calls+1, failures=failures+excluded.failures,
+                   in_tokens=in_tokens+excluded.in_tokens, out_tokens=out_tokens+excluded.out_tokens""",
+                (day, kind, 0 if ok else 1, in_tokens, out_tokens),
+            )
+
+    def llm_usage(self, day: str) -> list[sqlite3.Row]:
+        with self._lock:
+            return self._conn.execute(
+                "SELECT kind, calls, failures, in_tokens, out_tokens FROM llm_usage WHERE day=? ORDER BY kind",
+                (day,),
+            ).fetchall()
+
+    def ban(self, user_id: int, by_admin: int | None) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("INSERT OR REPLACE INTO banned(user_id,ts,by_admin) VALUES(?,?,?)",
+                               (user_id, time.time(), by_admin))
+
+    def unban(self, user_id: int) -> bool:
+        with self._lock, self._conn:
+            return self._conn.execute("DELETE FROM banned WHERE user_id=?", (user_id,)).rowcount > 0
+
+    def banned_ids(self) -> set[int]:
+        with self._lock:
+            return {r["user_id"] for r in self._conn.execute("SELECT user_id FROM banned")}
 
     def close(self) -> None:
         with self._lock:

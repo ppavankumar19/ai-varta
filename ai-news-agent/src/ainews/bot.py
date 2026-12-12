@@ -14,7 +14,8 @@ from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Lin
 from telegram.constants import ChatAction, ParseMode
 from telegram.error import BadRequest
 from telegram.ext import (
-    Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, TypeHandler, filters,
+    Application, ApplicationHandlerStop, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler,
+    TypeHandler, filters,
 )
 
 from .config import Settings
@@ -40,7 +41,7 @@ HELP = (
     "<i>Answers to questions are written by an AI model from the stories I collected. "
     "Tap the links to check the source.</i>"
 )
-ADMIN_HELP = "\n\n<i>Admin:</i> /status · /ingest · /publish"
+ADMIN_HELP = "\n\n<i>Admin:</i> /status · /ingest · /publish · /ban · /unban"
 
 # Shown by Telegram on the empty chat screen, before the user taps Start (limits: 512 / 120 characters).
 BOT_DESCRIPTION = (
@@ -78,6 +79,7 @@ class AppContext:
     region_publishers: dict = field(default_factory=dict)
     cooldown: dict = field(default_factory=dict)
     chat: ChatAssistant | None = None  # created on first use (needs the pipeline's LLM client)
+    banned: set | None = None          # user ids; loaded from the database on first use
 
 
 def _chat(c: AppContext) -> ChatAssistant:
@@ -344,12 +346,90 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     st = c.db.stats()
     tz = ZoneInfo(c.settings.timezone)
     lines = [f"<b>DB</b>: {st['total']} articles · {st['unposted']} unposted · {st['last24h']} new in 24h"]
+    lines += usage_lines(c)
     for r in c.db.last_fetches():
         when = datetime.fromtimestamp(r["ts"], tz).strftime("%d %b %H:%M")
         icon = "✅" if r["ok"] else "❌"
         extra = f"+{r['new_items']}" if r["ok"] else html.escape((r["error"] or "")[:60])
         lines.append(f"{icon} {html.escape(r['source_id'])} · {when} · {extra}")
     await _reply(update, "\n".join(lines)[:3800])
+
+
+def usage_lines(c: AppContext) -> list[str]:
+    """Today's AI use for /status: numbers and user ids only, never message text."""
+    day = c.pipeline.today()
+    rows = c.db.llm_usage(day)
+    if not rows:
+        return ["<b>AI today</b>: no calls" + ("" if c.pipeline.summarizer.use_llm else " (no LLM configured)")]
+    out = ["<b>AI today</b> (" + html.escape(c.pipeline.summarizer.describe()) + "):"]
+    for r in rows:
+        out.append(f"· {r['kind']}: {r['calls']} calls, {r['failures']} failed, "
+                   f"{r['in_tokens']:,} in / {r['out_tokens']:,} out tokens")
+    top = c.db.top_chat_users(day)
+    if top:
+        out.append(f"· chat limit {c.settings.chat_daily_limit_user}/user · top users: "
+                   + ", ".join(f"<code>{r['user_id']}</code> ({r['answers']})" for r in top))
+    return out
+
+
+# ------------------------------------------------------------------ bans
+def _banned(c: AppContext) -> set:
+    if c.banned is None:
+        c.banned = c.db.banned_ids()
+    return c.banned
+
+
+async def block_banned(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Runs first for every update: banned users get no reply at all (admins can't be banned)."""
+    if not isinstance(update, Update) or not update.effective_user:
+        return
+    c = _ctx(context)
+    uid = update.effective_user.id
+    if uid in _banned(c) and uid not in c.settings.admin_ids:
+        if update.callback_query:
+            try:
+                await update.callback_query.answer()
+            except Exception:
+                pass
+        raise ApplicationHandlerStop
+
+
+def _user_id_arg(context: ContextTypes.DEFAULT_TYPE) -> int | None:
+    args = getattr(context, "args", None) or []
+    return int(args[0]) if args and args[0].lstrip("-").isdigit() else None
+
+
+async def cmd_ban(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    c = _ctx(context)
+    if not _is_admin(c, update):
+        return
+    uid = _user_id_arg(context)
+    if uid is None:
+        ids = sorted(_banned(c))
+        listing = ", ".join(f"<code>{i}</code>" for i in ids) if ids else "nobody"
+        await _reply(update, f"Banned: {listing}\n\nUse /ban &lt;user id&gt; (ids are in /status) "
+                             "and /unban &lt;user id&gt;.")
+        return
+    if uid in c.settings.admin_ids:
+        await _reply(update, "Admins can't be banned.")
+        return
+    c.db.ban(uid, update.effective_user.id if update.effective_user else None)
+    _banned(c).add(uid)
+    log.info("admin banned a user")
+    await _reply(update, f"Banned <code>{uid}</code>. The bot will ignore them. /unban {uid} to undo.")
+
+
+async def cmd_unban(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    c = _ctx(context)
+    if not _is_admin(c, update):
+        return
+    uid = _user_id_arg(context)
+    if uid is None:
+        await _reply(update, "Use /unban &lt;user id&gt;. /ban alone lists banned users.")
+        return
+    found = c.db.unban(uid)
+    _banned(c).discard(uid)
+    await _reply(update, f"Unbanned <code>{uid}</code>." if found else f"<code>{uid}</code> wasn't banned.")
 
 
 async def cmd_ingest(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -502,11 +582,14 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await _typing(update)
             region, company = (action[1], action[2]) if action[0] == "latest" else (None, None)
             try:
-                reply = await asyncio.to_thread(chat.answer, update.effective_chat.id, text, region, company)
+                reply = await asyncio.wait_for(
+                    asyncio.to_thread(chat.answer, update.effective_chat.id, text, region, company),
+                    timeout=CHAT_DEADLINE_S)
                 await _reply(update, reply)
                 return
             except Exception as exc:
-                log.warning("chat answer failed, using keyword reply: %s", str(exc)[:300])
+                log.warning("chat answer failed, using keyword reply: %s",
+                            "timed out" if isinstance(exc, TimeoutError) else str(exc)[:300])
         await _keyword_reply(update, c, action, cooldown_done=True)
         return
     await _keyword_reply(update, c, action)
@@ -587,6 +670,7 @@ async def digest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         await _notify_admins(context, "🚨 Daily digest failed after retries. Check the logs.")
 
 
+CHAT_DEADLINE_S = 45  # an AI answer slower than this is dropped; the user gets the keyword reply instead
 LATE_AFTER_S = 90  # a message this old when we see it arrived while the bot was offline
 LATE_NOTE = "Sorry for the slow reply, I was offline for a bit 🙏 Here's my answer:"
 
@@ -642,9 +726,11 @@ def build_application(ctx: AppContext) -> Application:
         ("start", cmd_start), ("help", cmd_help), ("latest", cmd_latest), ("region", cmd_region),
         ("company", cmd_company), ("regions", cmd_regions), ("companies", cmd_companies),
         ("sources", cmd_sources), ("status", cmd_status), ("ingest", cmd_ingest), ("publish", cmd_publish),
+        ("ban", cmd_ban), ("unban", cmd_unban),
     ]:
         app.add_handler(CommandHandler(name, fn))
-    app.add_handler(TypeHandler(Update, note_if_late), group=-1)  # before everything else
+    app.add_handler(TypeHandler(Update, block_banned), group=-2)  # first: banned users get nothing
+    app.add_handler(TypeHandler(Update, note_if_late), group=-1)
     app.add_handler(CallbackQueryHandler(on_button))
     # Plain text, private chats only: in a group the bot would answer everybody's messages.
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & filters.ChatType.PRIVATE, on_text))

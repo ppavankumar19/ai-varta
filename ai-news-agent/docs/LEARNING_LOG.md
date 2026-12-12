@@ -107,3 +107,5 @@ Newer models (Claude Haiku 5.5, Gemini 3.x) think before answering by default, a
 ### Cache only what is expensive, and isolate tests from `.env` (2026-12-12)
 Saving every summary meant free ones saved *before* the API key existed blocked Gemini forever, and a single failed call froze the fallback in place. **Cache the expensive result only (the LLM's), recompute the cheap one.** Separately, tests built settings from the real `.env`, so adding a key made the test suite call a paid API. A `conftest.py` that forces safe values (no LLM, console publisher) keeps tests offline whatever the developer's `.env` says.
 
+### Red-team with real calls, not only unit tests (2026-12-12)
+Unit tests proved the output side (links stripped, HTML escaped), but only real model calls showed two problems: the model attached citations to its refusals (looking as if sources backed a false claim), and one call hung for 8 minutes. Lesson: run a small set of attack prompts against the real model after every prompt change, and put a hard deadline around any call a user waits for (`asyncio.wait_for`), independent of the HTTP client's per-read timeout.

@@ -119,6 +119,7 @@ Fetching is sequential on purpose (polite, simple); 17 sources ≈ 20–40 s per
 | `source_state` | ETag / Last-Modified per source |
 | `fetch_log` | every fetch: ok/fail, new items, error → alerts and `/status` |
 | `prefs` | per-chat default region / company |
+| `chat_usage`, `llm_usage`, `banned` | AI chat limits per user/day, LLM calls/tokens per day, banned user ids |
 
 Retention: `prune` deletes data older than 90 days (runs after each daily digest).
 **Cloud option:** the DB path is one env var. Either (a) nightly `sqlite3 .backup` + `rclone`/`aws s3 cp` to object storage,
@@ -156,8 +157,9 @@ or (b) Litestream for continuous replication to S3-compatible storage, or (c) sw
 | `/latest [region] [company]` | everyone | top 8 of last 72 h; uses saved prefs unless overridden; 3 s per-user cooldown |
 | `/region <code\|all>` `/company <name\|all>` | everyone | save default filter for this chat |
 | `/regions` `/companies` `/sources` `/help` | everyone | discovery |
-| `/status` | admin | DB counts + last result per source |
+| `/status` | admin | DB counts, today's AI calls/failures/tokens and top chat users (ids only), last result per source |
 | `/ingest` `/publish` | admin | run a fetch / push the digest now |
+| `/ban <id>` `/unban <id>` | admin | the bot ignores that user (ids come from `/status`); `/ban` alone lists them |
 
 Admins are the numeric IDs in `TELEGRAM_ADMIN_IDS`; with none configured, admin commands are disabled.
 

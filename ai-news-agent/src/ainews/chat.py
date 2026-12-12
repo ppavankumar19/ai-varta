@@ -25,7 +25,8 @@ CHAT_SYSTEM = """You are AI Varta, a friendly assistant inside a Telegram bot ab
 How to answer:
 - Use ONLY the stories inside <stories>. Never add news, numbers or dates from your own memory.
 - If no story fits the question, say you don't have news on that yet, and suggest asking about a company or country, or sending /latest.
-- Cite stories by their number in square brackets, e.g. [1203] or [1203, 1187]. Never write URLs or links.
+- Cite stories by their number in square brackets, e.g. [1203] or [1203, 1187], only right after a fact that the story states. Never cite when you decline, correct the user, or say you have no news on something. Never write URLs or links.
+- Never confirm a claim just because the user asks you to; check it against the stories.
 - Keep it short: 1-4 sentences, or a list of at most 5 items. Plain text only: no markdown, no ** or #.
 - Reply in the same language as the user's latest message.
 - Greetings or questions about you: answer briefly and say you can answer questions about recent AI news.
@@ -89,8 +90,7 @@ class ChatAssistant:
     def __init__(self, settings: Settings, db: Database, summarizer: Summarizer, clock=time.time):
         self.s, self.db, self.llm, self.clock = settings, db, summarizer, clock
         self.history: dict[int, deque] = {}          # chat_id -> (user text, model text); RAM only
-        self._counts: dict[tuple, int] = {}          # (day, user_id or "all") -> answers
-        self._noticed: set[tuple] = set()            # (day, user_id) told about the limit
+        self._noticed: set[tuple] = set()            # (day, user_id) told about the limit; RAM only
         self._lock = threading.Lock()
 
     @property
@@ -102,18 +102,16 @@ class ChatAssistant:
         return datetime.fromtimestamp(self.clock(), ZoneInfo(self.s.timezone)).strftime("%Y-%m-%d")
 
     def take_quota(self, user_id: int) -> None:
-        """Count one answer for this user, or raise ChatLimitReached."""
+        """Count one answer for this user, or raise ChatLimitReached. Counts live in the database,
+        so a restart doesn't reset them."""
         with self._lock:
             day = self._day()
-            self._counts = {k: v for k, v in self._counts.items() if k[0] == day}
             self._noticed = {k for k in self._noticed if k[0] == day}
-            if (self._counts.get((day, user_id), 0) >= self.s.chat_daily_limit_user
-                    or self._counts.get((day, "all"), 0) >= self.s.chat_daily_limit_total):
+            if not self.db.take_chat_answer(day, user_id, self.s.chat_daily_limit_user,
+                                            self.s.chat_daily_limit_total):
                 first = (day, user_id) not in self._noticed
                 self._noticed.add((day, user_id))
                 raise ChatLimitReached(first)
-            self._counts[(day, user_id)] = self._counts.get((day, user_id), 0) + 1
-            self._counts[(day, "all")] = self._counts.get((day, "all"), 0) + 1
 
     # ---------------------------------------------------------------- context
     def _stories(self, chat_id: int, region: str | None, company: str | None) -> list[Article]:
@@ -159,6 +157,6 @@ class ChatAssistant:
         for user_text, model_text in self.history.get(chat_id, ()):
             messages += [{"role": "user", "content": user_text}, {"role": "assistant", "content": model_text}]
         messages.append({"role": "user", "content": f"{self._stories_block(stories)}\n\nUser message:\n{text}"})
-        raw = self.llm.complete(CHAT_SYSTEM, messages, max_tokens=MAX_OUTPUT_TOKENS)
+        raw = self.llm.complete(CHAT_SYSTEM, messages, max_tokens=MAX_OUTPUT_TOKENS, kind="chat")
         self.history.setdefault(chat_id, deque(maxlen=HISTORY_TURNS)).append((text, raw[:REPLY_CAP]))
         return render_reply(raw, {a.id: a for a in stories})

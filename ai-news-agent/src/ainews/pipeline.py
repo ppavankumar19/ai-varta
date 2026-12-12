@@ -71,6 +71,7 @@ class Pipeline:
         self.sources = [s for s in sources if s.enabled]
         self.http = http
         self.summarizer = summarizer or Summarizer(settings)
+        self.summarizer.usage_hook = self._record_llm_usage
         self.bot_username = ""  # set by the bot at startup; channel digests point readers to it
 
     # ------------------------------------------------------------------ ingest
@@ -141,6 +142,13 @@ class Pipeline:
         )
         self._ping_healthcheck(report)
         return report
+
+    def today(self) -> str:
+        """Today's date in TIMEZONE; daily limits and usage numbers reset at local midnight."""
+        return datetime.now(ZoneInfo(self.settings.timezone)).strftime("%Y-%m-%d")
+
+    def _record_llm_usage(self, kind: str, ok: bool, in_tokens: int, out_tokens: int) -> None:
+        self.db.add_llm_usage(self.today(), kind, ok, in_tokens, out_tokens)
 
     def _ping_healthcheck(self, report: IngestReport) -> None:
         if self.settings.healthcheck_url and report.ok_sources > 0:

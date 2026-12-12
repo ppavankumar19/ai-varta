@@ -24,7 +24,7 @@ class FakeLLM:
     def __init__(self, reply="Answer [ID].", fail=False):
         self.reply, self.fail, self.calls = reply, fail, []
 
-    def complete(self, system, messages, max_tokens=1024):
+    def complete(self, system, messages, max_tokens=1024, kind="summary"):
         self.calls.append((system, messages))
         if self.fail:
             raise RuntimeError("LLM down")
@@ -171,3 +171,23 @@ def test_no_llm_configured_keeps_keyword_bot():
     upd = _text_update("asdfgh")
     asyncio.run(on_text(upd, context))
     assert "didn't catch" in _sent(upd)[0]
+
+
+def test_slow_llm_answer_hits_deadline_and_falls_back(monkeypatch):
+    import time as _time
+    import ainews.bot as bot
+
+    class SlowLLM(FakeLLM):
+        def complete(self, *a, **k):
+            _time.sleep(0.5)
+            return "too late [1]"
+    monkeypatch.setattr(bot, "CHAT_DEADLINE_S", 0.1)
+    context, _ = _ctx_with(SlowLLM())
+    upd = _text_update("what is new with openai today?")
+    asyncio.run(on_text(upd, context))
+    sent = _sent(upd)
+    assert sent and "too late" not in sent[-1]           # keyword reply, not the late AI answer
+
+
+def test_rules_forbid_citing_in_refusals():
+    assert "Never cite when you decline" in CHAT_SYSTEM and "Never confirm a claim" in CHAT_SYSTEM
