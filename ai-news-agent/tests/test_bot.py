@@ -319,3 +319,16 @@ def test_more_button_sends_next_page():
 def test_about_line_mentions_offline_and_fits():
     from ainews.bot import BOT_SHORT_DESCRIPTION
     assert "offline" in BOT_SHORT_DESCRIPTION and len(BOT_SHORT_DESCRIPTION) <= 120
+
+
+def test_old_button_tap_after_restart_still_gets_stories():
+    from telegram.error import BadRequest as _BadRequest
+    p = _big_pipeline(4)
+    p.run_ingest()
+    p.settings = dataclasses.replace(p.settings, lookback_hours=24 * 365)
+    context = _context(p)
+    upd = _update("l:*:*")
+    upd.callback_query.answer = AsyncMock(side_effect=_BadRequest(
+        "Query is too old and response timeout expired or query id is invalid"))
+    asyncio.run(on_button(upd, context))                     # no exception
+    assert upd.effective_message.reply_text.await_args_list    # the stories were still sent

@@ -454,7 +454,7 @@ async def block_banned(update: object, context: ContextTypes.DEFAULT_TYPE) -> No
             try:
                 await update.callback_query.answer()
             except Exception:
-                pass
+                pass  # includes "Query is too old"
         raise ApplicationHandlerStop
 
 
@@ -513,27 +513,38 @@ async def cmd_publish(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await _reply(update, f"Published {n} stories." if ok else "Publishing failed; see logs.")
 
 
+async def _ack(q, text: str | None = None) -> None:
+    """Acknowledge a button tap. Taps made while the bot was offline are answered after a restart,
+    but Telegram only accepts an acknowledgement within a short time ("Query is too old"); that is
+    harmless, so carry on and still send the reply."""
+    try:
+        await q.answer(text)
+    except BadRequest as exc:
+        if "too old" not in str(exc).lower() and "query id is invalid" not in str(exc).lower():
+            raise
+
+
 async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     c = _ctx(context)
     q = update.callback_query
     try:
         action = parse_callback(q.data)
     except ValueError:
-        await q.answer("This button has expired. Send /latest again.")
+        await _ack(q, "This button has expired. Send /latest again.")
         return
 
     if action[0] == "latest":
         if _limited(c, update):
-            await q.answer("One moment…")
+            await _ack(q, "One moment…")
             return
-        await q.answer()
+        await _ack(q)
         await _send_latest(update, c, action[1], action[2])
 
     elif action[0] == "more":
         if _limited(c, update):
-            await q.answer("One moment…")
+            await _ack(q, "One moment…")
             return
-        await q.answer()
+        await _ack(q)
         try:  # the old More button goes away, so the chat doesn't fill with stale ones
             await q.edit_message_reply_markup(reply_markup=latest_keyboard(action[2], action[3]))
         except BadRequest:
@@ -543,7 +554,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     elif action[0] == "menu":
         _, which, region, company = action
         build = {"r": region_picker, "c": company_picker, "b": latest_keyboard}[which]
-        await q.answer()
+        await _ack(q)
         try:
             await q.edit_message_reply_markup(reply_markup=build(region, company))
         except BadRequest as exc:  # double tap: "message is not modified"
@@ -552,7 +563,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     elif action[0] == "lang":
         c.db.set_lang(update.effective_chat.id, action[1])
-        await q.answer()
+        await _ack(q)
         await q.edit_message_text(
             f"Saved: news in <b>{LANGUAGES[action[1]][0]}</b>. Send /latest to see it. "
             "Questions can be asked in any language.", parse_mode=ParseMode.HTML)
@@ -568,7 +579,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             company = value
             text = company_saved_text(value)
         c.db.set_prefs(chat_id, region, company)
-        await q.answer()
+        await _ack(q)
         await q.edit_message_text(text, parse_mode=ParseMode.HTML)
 
 
