@@ -268,3 +268,40 @@ def test_same_duplicate_copy_is_counted_once_across_polls():
     assert [(r.new, r.dups) for r in reports] == [(1, 1), (0, 0), (0, 0)]
     (art,) = p.db.candidates(0)
     assert art.dup_count == 1                               # not 3
+
+
+# ---------------------------------------------------------------- llama.cpp / text_from
+@pytest.mark.parametrize("text,is_meta", [
+    ("Meta releases Llama 5 with longer context", True),
+    ("Startup fine-tunes a Llama model for legal work", True),
+    ("Run MedGemma 2 with Ollama, llama.cpp and MLX", False),
+    ("A new llama-cpp release speeds up local inference", False),
+])
+def test_llama_cpp_is_not_meta(text, is_meta):
+    assert ("Meta" in tag_article(text, "", NEWS).companies) is is_meta
+
+
+TWO_FIELDS = ('<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+              '<channel><title>t</title><item><title>The latest AI news we announced this month</title>'
+              '<link>https://g.com/a</link><description>iframe showing a hero asset moving through cards</description>'
+              '<content:encoded><![CDATA[<img src="x.webp">Here are the latest AI updates from this month.]]></content:encoded>'
+              '</item></channel></rss>')
+
+
+@pytest.mark.parametrize("text_from,expected", [
+    ("summary", "iframe showing a hero asset moving through cards"),   # default unchanged
+    ("content", "Here are the latest AI updates from this month."),    # opt-in per source
+])
+def test_rss_text_from(text_from, expected):
+    src = SourceConfig(id="g", name="G", type="rss", url="http://x/feed", text_from=text_from)
+    (item,) = RssFetcher(src).fetch(FakeHttp(TWO_FIELDS), Database(":memory:"))
+    assert item.text == expected
+
+
+def test_text_from_is_validated(tmp_path):
+    from ainews.config import load_sources
+    f = tmp_path / "s.yaml"
+    f.write_text('sources:\n  - {id: a, name: A, type: rss, url: "http://x", text_from: body}\n')
+    with pytest.raises(ValueError, match="text_from"):
+        load_sources(f)
+

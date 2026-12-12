@@ -47,10 +47,12 @@ class RssFetcher(Fetcher):
             link, title = e.get("link"), clean_title(e.get("title", ""))
             if not link or not title:
                 continue
-            raw = ""
-            if e.get("content"):
-                raw = e["content"][0].get("value", "")
-            raw = e.get("summary") or e.get("description") or raw
+            content = e["content"][0].get("value", "") if e.get("content") else ""
+            summary = e.get("summary") or e.get("description") or ""
+            # Default: the feed's summary/description (usually a clean teaser). Some feeds put
+            # something else there (Google's blog: image alt text), so a source can opt into
+            # `text_from: content`. Either way, fall back to the other field if one is empty.
+            raw = (content or summary) if src.text_from == "content" else (summary or content)
             items.append(
                 RawItem(source=src, title=title, url=link, published=_entry_dt(e), text=clean_text(raw))
             )

@@ -13,6 +13,7 @@ load_dotenv(ROOT / ".env")
 
 VALID_KINDS = {"news", "company", "policy", "research"}
 VALID_TYPES = {"rss", "atom", "html", "hn"}
+VALID_TEXT_FROM = {"summary", "content"}
 
 
 def _get(name: str, default: str = "") -> str:
@@ -119,6 +120,7 @@ class SourceConfig:
     link_selector: str = ""
     url_contains: str = ""
     companies: tuple = ()
+    text_from: str = "summary"  # rss/atom: which entry field feeds the summary ("summary" or "content")
 
 
 def load_sources(path: Path) -> list[SourceConfig]:
@@ -136,6 +138,9 @@ def load_sources(path: Path) -> list[SourceConfig]:
         kind = raw.get("kind", "news")
         if kind not in VALID_KINDS:
             raise ValueError(f"{raw['id']}: kind must be one of {sorted(VALID_KINDS)}")
+        text_from = raw.get("text_from", "summary")
+        if text_from not in VALID_TEXT_FROM:
+            raise ValueError(f"{raw['id']}: text_from must be one of {sorted(VALID_TEXT_FROM)}")
         seen.add(raw["id"])
         out.append(
             SourceConfig(
@@ -153,6 +158,7 @@ def load_sources(path: Path) -> list[SourceConfig]:
                 link_selector=raw.get("link_selector", ""),
                 url_contains=raw.get("url_contains", ""),
                 companies=tuple(raw.get("companies", []) or []),
+                text_from=text_from,
             )
         )
     return out

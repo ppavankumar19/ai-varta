@@ -17,7 +17,7 @@ COMPANIES: dict[str, list[str]] = {
     "Anthropic": [r"anthropic", r"\bclaude\b"],
     "Google": [r"\bgoogle\b", r"deepmind", r"\bgemini\b", r"alphabet"],
     # "(?-i:...)" = case-sensitive: the company "Meta", not the word "meta".
-    "Meta": [r"(?-i:\bMeta\b)", r"\bmeta (ai|platforms)\b", r"\bllama\b"],
+    "Meta": [r"(?-i:\bMeta\b)", r"\bmeta (ai|platforms)\b", r"\bllama\b(?![.\-_]cpp)"],  # llama.cpp = a runtime, not Meta
     "Microsoft": [r"microsoft", r"copilot", r"azure"],
     "NVIDIA": [r"nvidia", r"\bcuda\b"],
     "Amazon": [r"\bamazon\b", r"\baws\b", r"bedrock"],
