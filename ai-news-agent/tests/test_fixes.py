@@ -305,3 +305,60 @@ def test_text_from_is_validated(tmp_path):
     with pytest.raises(ValueError, match="text_from"):
         load_sources(f)
 
+
+# ---------------------------------------------------------------- digest layout (2026-12-12)
+from ainews.digest import build_digest_parts, section_of  # noqa: E402
+from ainews.models import Article  # noqa: E402
+
+
+def _art(i, kind="news", topics=(), score=1.0, hours_old=2):
+    now = datetime(2026, 12, 12, 8, 0, tzinfo=timezone.utc).timestamp()
+    return Article(id=i, url=f"https://e.com/{i}", title=f"Story {i}", source_id=f"s{i}", source_name=f"Src{i}",
+                   kind=kind, region="us", score=score, topics=list(topics), published_ts=now - hours_old * 3600)
+
+
+def test_section_of():
+    assert section_of(_art(1, "policy")) == "policy"
+    assert section_of(_art(1, "research")) == "research"
+    assert section_of(_art(1, "company")) == "launches"
+    assert section_of(_art(1, "news", ["models"])) == "launches"      # news outlet reporting a release
+    assert section_of(_art(1, "news", ["policy"])) == "industry"      # topic tags too noisy for policy
+    assert section_of(_art(1, "news")) == "industry"
+
+
+def test_digest_puts_top_stories_first_then_sections_in_order():
+    # Best-first input: the policy story ranks 1st, so it must lead "Top stories", not wait for its section.
+    arts = [_art(1, "policy"), _art(2, "company"), _art(3, "news"), _art(4, "research"), _art(5, "news"),
+            _art(6, "policy"), _art(7, "company")]
+    text = "\n".join(t for t, _ in build_digest_parts(arts, now=datetime(2026, 12, 12, 8, 0, tzinfo=timezone.utc)))
+    order = ["TOP STORIES", "LAUNCHES &amp; MODELS", "POLICY &amp; REGULATION", "RESEARCH", "INDUSTRY &amp; BUSINESS"]
+    positions = [text.index(h) for h in order]
+    assert positions == sorted(positions)
+    assert text.index(">Story 1<") < text.index("LAUNCHES")              # top-ranked policy story leads
+    assert "&AMP;" not in text and "2h ago" in text and "🟢" not in text
+
+
+def test_small_digest_has_no_top_block_and_ids_are_kept():
+    arts = [_art(1, "company"), _art(2, "policy")]
+    parts = build_digest_parts(arts, now=datetime(2026, 12, 12, 8, 0, tzinfo=timezone.utc))
+    assert "TOP STORIES" not in parts[0][0]
+    assert sorted(i for _, ids in parts for i in ids) == [1, 2]
+
+
+def test_channel_digest_footer_points_to_bot_private_reply_does_not():
+    arts = [_art(1, "company"), _art(2, "policy")]
+    now = datetime(2026, 12, 12, 8, 0, tzinfo=timezone.utc)
+    channel = build_digest_parts(arts, now=now, bot_username="Ai_Vartha_Bot")[-1][0]
+    private = build_digest_parts(arts, now=now)[-1][0]
+    assert "Ask @Ai_Vartha_Bot" in channel and "/latest" not in channel
+    assert "/latest for more" in private and "Ask @" not in private
+
+
+def test_publish_daily_uses_channel_footer():
+    p = _big_pipeline(2)
+    p.bot_username = "Ai_Vartha_Bot"
+    p.run_ingest()
+    pub = FlakyPublisher(ok_first=99)
+    publish_daily(p, [pub])
+    assert "Ask @Ai_Vartha_Bot" in pub.sent[-1]
+    assert "Ask @" not in p.prepare_digest().messages[-1]      # /latest-style reply unchanged

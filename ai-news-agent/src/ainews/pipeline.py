@@ -71,6 +71,7 @@ class Pipeline:
         self.sources = [s for s in sources if s.enabled]
         self.http = http
         self.summarizer = summarizer or Summarizer(settings)
+        self.bot_username = ""  # set by the bot at startup; channel digests point readers to it
 
     # ------------------------------------------------------------------ ingest
     def run_ingest(self) -> IngestReport:
@@ -156,6 +157,7 @@ class Pipeline:
         unposted_only: bool = False,
         limit: int | None = None,
         lookback_hours: int | None = None,
+        for_channel: bool = False,
     ) -> Digest:
         now = time.time()
         since = now - (lookback_hours or self.settings.lookback_hours) * 3600
@@ -168,7 +170,8 @@ class Pipeline:
                 if a.summary and from_llm:  # extractive is recomputed each time, never saved
                     self.db.set_summary(a.id, a.summary)
         local_now = datetime.now(ZoneInfo(self.settings.timezone))
-        parts = build_digest_parts(chosen, now=local_now, region=region, company=company)
+        parts = build_digest_parts(chosen, now=local_now, region=region, company=company,
+                                   bot_username=self.bot_username if for_channel else None)
         return Digest(
             messages=[text for text, _ in parts],
             article_ids=[a.id for a in chosen],
@@ -190,7 +193,7 @@ def publish_daily(
     down after message 1 of 3) a retry sends only the remaining stories instead of repeating
     the ones already in the channel. A publisher that fails is skipped for the rest of this run.
     """
-    d = pipeline.prepare_digest(region=region, company=company, unposted_only=True)
+    d = pipeline.prepare_digest(region=region, company=company, unposted_only=True, for_channel=True)
     if not d.article_ids:
         log.info("no unposted articles; skipping digest")
         return 0, True
@@ -234,7 +237,7 @@ def publish_breaking(pipeline: Pipeline, publishers: list) -> int:
             a.summary, from_llm = pipeline.summarizer.summarize_ex(a)
             if a.summary and from_llm:
                 pipeline.db.set_summary(a.id, a.summary)
-        msg = "🚨 <b>Breaking</b>\n\n" + format_item(a)
+        msg = "🚨 <b>Breaking news</b>\n\n" + format_item(a, now_ts=time.time())
         ok = False
         for pub in publishers:
             try:
