@@ -62,6 +62,10 @@ _Last updated: 2026-12-12_
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
 ## Session log
+### 2026-12-12 (Batch D: features)
+- **More stories ▸** under `/latest`: next 8, numbered on, up to 5 pages, never repeating (page = best of what earlier pages didn't show).
+- **Weekly roundup** (`WEEKLY_ROUNDUP=sun 18:00`, `ainews weekly [--post]`): top 10 of 7 days + Gemini overview. Live preview on a DB copy: first prompt gave ~150 words touching all 10 stories → capped at 80 words / 3 themes → 58 words, references correct.
+
 ### 2026-12-12 (Batch C: better news)
 - Hashtags: re-tagged the last 300 real stories. Rule now "topic word in the headline, or at least twice in the first 800 characters", plus headline words for regulators and consultations (MHRA, TRAI, SEC, guidelines, seeks views, court…). #policy 21 → 16: false ones gone (TCS health-insurer tool, SpaceX wall, GCC talent), real ones kept or newly caught (MHRA, TRAI, Delhi HC, SEC filing). One borderline loss: "US urges tech firms to speed up encryption".
 - Summaries: prompt now says what happened, who, key number; no hype words, no exclamation marks. Live sample clean.

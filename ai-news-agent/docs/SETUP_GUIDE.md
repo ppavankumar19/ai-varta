@@ -46,7 +46,7 @@ To keep test data out of the real database, add a scratch path in front of the c
 2. Create a channel and add the bot as **Administrator** with *Post messages*.
 3. Channel id: `@yourchannel` for a public channel. For a private channel, post a message in it, open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser (before starting the bot), and copy `channel_post.chat.id` (it starts with `-100`).
 4. Your numeric user id: message **@userinfobot** → put it in `TELEGRAM_ADMIN_IDS`.
-5. Set `PUBLISHERS=telegram`, `TIMEZONE` (e.g. `Asia/Kolkata`) and `DIGEST_TIME` (e.g. `08:00`).
+5. Set `PUBLISHERS=telegram`, `TIMEZONE` (e.g. `Asia/Kolkata`), `DIGEST_TIME` (e.g. `08:00`) and `WEEKLY_ROUNDUP` (default `sun 18:00`; `off` to disable). Preview the weekly post any time with `ainews weekly`.
 6. Test one real post: `ainews digest --post` (publishes, and marks those stories as posted).
 7. Run the bot locally: `ainews run`, then send `/help` and `/latest` to the bot.
 

@@ -43,6 +43,7 @@ Full step-by-step (including verification and firewall) is in [`docs/implementat
 | `ainews run` | bot + hourly ingest + daily digest (what systemd runs) |
 | `ainews ingest` | fetch all sources once |
 | `ainews digest [--region cn] [--company OpenAI] [--unposted] [--post]` | print or publish a digest |
+| `ainews weekly [--post]` | print or publish the weekly roundup (top 10 of 7 days + short AI overview) |
 | `ainews check-sources [--all]` | test every feed (run this after editing sources) |
 | `ainews check-llm` | test the LLM provider on one stored story (saves and posts nothing) |
 | `ainews backup` | consistent DB copy in `data/backups/` (also automatic after each daily digest) |
@@ -91,4 +92,4 @@ Everything is in `.env` (see `.env.example`): schedule, digest size, dedupe stri
 | Digest has off-topic items | Add `ai_filter: true` to that source or lower its `weight` |
 | Different stories merged | Raise `DEDUPE_THRESHOLD` (e.g. 88) |
 | Same story appears twice | Lower `DEDUPE_THRESHOLD` (e.g. 75) |
-| Wrong posting time | Set `TIMEZONE` (IANA name) and `DIGEST_TIME` |
+| Wrong posting time | Set `TIMEZONE` (IANA name), `DIGEST_TIME` and `WEEKLY_ROUNDUP` (`sun 18:00` or `off`) |

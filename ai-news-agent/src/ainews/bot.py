@@ -24,6 +24,7 @@ from .db import Database
 from .digest import FLAGS
 from .pipeline import Pipeline, publish_breaking, publish_daily
 from .tagging import _COMPANY_RE, COMPANIES, REGION_CODES, match_company
+from .weekly import parse_schedule, publish_weekly
 
 log = logging.getLogger(__name__)
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
@@ -663,6 +664,17 @@ async def ingest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         log.exception("breaking alert job crashed")
 
 
+async def weekly_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    c = _ctx(context)
+    try:
+        ok = await asyncio.to_thread(publish_weekly, c.pipeline, c.publishers)
+    except Exception:
+        log.exception("weekly roundup crashed")
+        ok = False
+    if not ok:
+        await _notify_admins(context, "⚠️ The weekly roundup could not be posted. Check the logs.")
+
+
 async def digest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     c = _ctx(context)
     attempt = int(context.job.data or 0)
@@ -762,6 +774,11 @@ def build_application(ctx: AppContext) -> Application:
     hh, mm = (int(x) for x in s.digest_time.split(":"))
     app.job_queue.run_repeating(ingest_job, interval=s.ingest_interval_min * 60, first=5, name="ingest")
     app.job_queue.run_daily(digest_job, time=dtime(hh, mm, tzinfo=ZoneInfo(s.timezone)), data=0, name="digest")
+    weekly = parse_schedule(s.weekly_roundup)
+    if weekly:
+        day, wh, wm = weekly
+        app.job_queue.run_daily(weekly_job, time=dtime(wh, wm, tzinfo=ZoneInfo(s.timezone)), days=(day,),
+                                name="weekly")
     return app
 
 

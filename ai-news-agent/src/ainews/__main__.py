@@ -1,4 +1,4 @@
-"""CLI: python -m ainews <run|ingest|digest|check-sources|check-llm|stats|prune>  (or the `ainews` script)."""
+"""CLI: python -m ainews <run|ingest|digest|weekly|check-sources|check-llm|stats|prune>  (or the `ainews` script)."""
 from __future__ import annotations
 
 import argparse
@@ -28,6 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--company")
     d.add_argument("--unposted", action="store_true", help="only stories not yet posted")
     d.add_argument("--post", action="store_true", help="send via configured PUBLISHERS and mark as posted")
+    w = sub.add_parser("weekly", help="build the weekly roundup (prints it; use --post to publish)")
+    w.add_argument("--post", action="store_true", help="send via configured PUBLISHERS")
     c = sub.add_parser("check-sources", help="test every source and report item counts")
     c.add_argument("--all", action="store_true", help="include disabled sources")
     sub.add_parser("check-llm", help="test the LLM summary provider on one stored story (saves and posts nothing)")
@@ -69,6 +71,17 @@ def main(argv: list[str] | None = None) -> int:
             if not dg.messages:
                 print("(no matching stories - run `ainews ingest` first)")
             for m in dg.messages:
+                print(m, "\n" + "-" * 60)
+    elif args.cmd == "weekly":
+        from .weekly import build_weekly, publish_weekly
+
+        if args.post:
+            print(f"ok={publish_weekly(pipeline, build_publishers(settings))}")
+        else:
+            msgs = build_weekly(pipeline)
+            if not msgs:
+                print("(too few stories this week)")
+            for m in msgs:
                 print(m, "\n" + "-" * 60)
     elif args.cmd == "stats":
         print(db.stats())

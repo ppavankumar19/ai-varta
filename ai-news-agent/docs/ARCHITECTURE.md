@@ -67,6 +67,10 @@ With an LLM configured (`LLM_PROVIDER`), plain text in private chats goes to `ch
 4. `render_reply`: escapes everything, strips markdown and any model-written URLs, turns `[id]` into numbered links to **our stored URLs** (unknown ids dropped), adds a sources list.
 5. Limits: 3 s cooldown, `CHAT_DAILY_LIMIT_USER` (30) and `CHAT_DAILY_LIMIT_TOTAL` (300) per day, in RAM (reset at midnight in `TIMEZONE` and on restart). Over the limit, failure, or no LLM → keyword replies.
 
+### 3.2d Weekly roundup (built, unit-tested, previewed against Gemini)
+- `WEEKLY_ROUNDUP=sun 18:00` (TIMEZONE; `off` disables) → `weekly.py`: top 10 of the last 7 days (ranking with a 7-day half-life, same per-source cap), posted to the main channel; stories are **not** marked posted.
+- With an LLM: a ≤80-word overview of the 3 biggest themes that refers to the list by number (`[2]`); numbers not in the list, URLs and markdown are removed and the text is escaped. LLM down or none → list only. A week with < 3 stories is skipped. Failure → admins are told.
+
 ### 3.3 Breaking alerts ✅ (opt-in, `BREAKING_THRESHOLD > 0`)
 After each ingest, unposted stories from the last 6 h with `score ≥ threshold` are posted immediately (at most `BREAKING_MAX_PER_DAY` per rolling 24 h) and then excluded from the digest.
 

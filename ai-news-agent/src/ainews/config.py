@@ -38,6 +38,7 @@ class Settings:
     admin_ids: frozenset
     timezone: str
     digest_time: str
+    weekly_roundup: str     # "sun 18:00" (day + time in TIMEZONE) or "off"
     ingest_interval_min: int
     digest_size: int
     lookback_hours: int
@@ -83,6 +84,7 @@ def load_settings() -> Settings:
         admin_ids=frozenset(int(x) for x in admin_raw.split(",") if x),
         timezone=_get("TIMEZONE", "UTC"),
         digest_time=_get("DIGEST_TIME", "08:00"),
+        weekly_roundup=_get("WEEKLY_ROUNDUP", "sun 18:00"),
         ingest_interval_min=int(_get("INGEST_INTERVAL_MIN", "60")),
         digest_size=int(_get("DIGEST_SIZE", "12")),
         lookback_hours=int(_get("LOOKBACK_HOURS", "30")),
