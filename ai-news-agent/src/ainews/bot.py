@@ -4,19 +4,23 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, time as dtime
 from zoneinfo import ZoneInfo
 
-from telegram import BotCommand, LinkPreviewOptions, Update
-from telegram.constants import ParseMode
-from telegram.ext import Application, CommandHandler, ContextTypes
+from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions, Update
+from telegram.constants import ChatAction, ParseMode
+from telegram.error import BadRequest
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from .config import Settings
+from .chat import ChatAssistant, ChatLimitReached
 from .db import Database
+from .digest import FLAGS
 from .pipeline import Pipeline, publish_breaking, publish_daily
-from .tagging import COMPANIES, REGION_CODES, match_company
+from .tagging import _COMPANY_RE, COMPANIES, REGION_CODES, match_company
 
 log = logging.getLogger(__name__)
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
@@ -24,15 +28,41 @@ COOLDOWN_S = 3.0
 MAX_DIGEST_RETRIES = 3
 
 HELP = (
-    "<b>AI News Bot</b>\n\n"
-    "/latest [region] [company] – top stories now (e.g. <code>/latest cn</code>, <code>/latest OpenAI</code>)\n"
-    "/region &lt;code|all&gt; – remember a default region filter\n"
-    "/company &lt;name|all&gt; – remember a default company filter\n"
-    "/regions – list region codes · /companies – list tracked companies\n"
-    "/sources – list monitored sources\n"
-    "/help – this message\n\n"
-    "Admins: /status · /ingest · /publish"
+    "<b>How to use AI Varta</b>\n\n"
+    "💬 <b>Just ask</b> in your own words, any language:\n"
+    "<i>what's new with OpenAI?</i> · <i>AI news from India</i> · <i>news</i>\n\n"
+    "📰 /latest – today's top AI stories (buttons below it change region or company)\n"
+    "🌍 /region – always show one region\n"
+    "🏢 /company – always follow one company\n\n"
+    "<i>More:</i> /regions · /companies · /sources\n"
+    "<i>Answers to questions are written by an AI model from the stories I collected. "
+    "Tap the links to check the source.</i>"
 )
+ADMIN_HELP = "\n\n<i>Admin:</i> /status · /ingest · /publish"
+
+# Shown by Telegram on the empty chat screen, before the user taps Start (limits: 512 / 120 characters).
+BOT_DESCRIPTION = (
+    "👋 Hi! I'm AI Varta. I collect AI news from company blogs, AI outlets, regional media and "
+    "government sources (US, EU, UK, China, India and more), remove duplicates and rank the stories.\n\n"
+    "Tap Start to see the latest stories and filter them by region or company."
+)
+BOT_SHORT_DESCRIPTION = "Daily AI news digest from labs, outlets and governments worldwide."
+
+
+def greeting(first_name: str | None, s: Settings) -> str:
+    name = html.escape(first_name.strip()) if first_name and first_name.strip() else "there"
+    lines = [
+        f"👋 <b>Hi {name}, welcome to AI Varta!</b>",
+        "",
+        "I collect the day's AI news from labs, tech media and governments worldwide.",
+        "",
+        "Tap a button, or just ask me something like <i>what's new with OpenAI?</i>",
+    ]
+    if s.telegram_channel.startswith("@"):  # private channels use a numeric id: nothing useful to show
+        lines.insert(4, f"📬 Daily digest: {html.escape(s.telegram_channel)} at "
+                        f"{html.escape(s.digest_time)} ({html.escape(s.timezone)}).")
+        lines.insert(5, "")
+    return "\n".join(lines)
 
 
 @dataclass
@@ -43,6 +73,13 @@ class AppContext:
     publishers: list
     region_publishers: dict = field(default_factory=dict)
     cooldown: dict = field(default_factory=dict)
+    chat: ChatAssistant | None = None  # created on first use (needs the pipeline's LLM client)
+
+
+def _chat(c: AppContext) -> ChatAssistant:
+    if c.chat is None:
+        c.chat = ChatAssistant(c.settings, c.db, c.pipeline.summarizer)
+    return c.chat
 
 
 def _ctx(context: ContextTypes.DEFAULT_TYPE) -> AppContext:
@@ -63,8 +100,120 @@ def _limited(c: AppContext, update: Update) -> bool:
     return False
 
 
-async def _reply(update: Update, text: str) -> None:
-    await update.effective_message.reply_text(text, parse_mode=ParseMode.HTML, link_preview_options=NO_PREVIEW)
+async def _reply(update: Update, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
+    await update.effective_message.reply_text(
+        text, parse_mode=ParseMode.HTML, link_preview_options=NO_PREVIEW, reply_markup=markup
+    )
+
+
+# ------------------------------------------------------------------ inline buttons
+# Callback data (Telegram limit: 64 bytes), "*" = no filter:
+#   l:<region>:<company>     show /latest with this filter (one-off, not saved)
+#   m:<r|c|b>:<region>:<company>  swap the buttons under a /latest result: region picker, company picker, back
+#   p:<r|c>:<value>          save a default region / company (the /region and /company pickers)
+# Button data comes back from the client, so it is validated like typed input.
+ANY = "*"
+REGION_ORDER = ["global", "us", "eu", "uk", "cn", "in", "jp", "kr", "me"]
+REGION_ORDER += sorted(REGION_CODES - set(REGION_ORDER))  # any region added to tagging later still shows up
+
+
+def _enc(v: str | None) -> str:
+    return v or ANY
+
+
+def _rows(buttons: list, per_row: int = 3) -> list[list]:
+    return [buttons[i:i + per_row] for i in range(0, len(buttons), per_row)]
+
+
+REGION_NAMES = {"global": "Global", "us": "USA", "eu": "Europe", "uk": "UK", "cn": "China", "in": "India",
+                "jp": "Japan", "kr": "Korea", "me": "Middle East"}
+
+
+def _region_label(r: str) -> str:
+    return f"{FLAGS.get(r, '🌐')} {REGION_NAMES.get(r, r.upper())}"
+
+
+def region_saved_text(value: str | None) -> str:
+    if not value:
+        return "Saved: <b>all regions</b>. /latest shows news from everywhere."
+    name = html.escape(REGION_NAMES.get(value, value.upper()))
+    return f"Saved: <b>{_region_label(value)}</b>. /latest will show {name} news.\nSend /region to change it."
+
+
+def company_saved_text(value: str | None) -> str:
+    if not value:
+        return "Saved: <b>all companies</b>. /latest shows news about everyone."
+    name = html.escape(value)
+    return f"Saved: <b>{name}</b>. /latest will show {name} news.\nSend /company to change it."
+
+
+def latest_keyboard(region: str | None, company: str | None) -> InlineKeyboardMarkup:
+    r, c = _enc(region), _enc(company)
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("🌍 Region", callback_data=f"m:r:{r}:{c}"),
+        InlineKeyboardButton("🏢 Company", callback_data=f"m:c:{r}:{c}"),
+        InlineKeyboardButton("🔄 Refresh", callback_data=f"l:{r}:{c}"),
+    ]])
+
+
+def region_picker(region: str | None, company: str | None) -> InlineKeyboardMarkup:
+    r, c = _enc(region), _enc(company)
+    rows = _rows([InlineKeyboardButton(_region_label(x), callback_data=f"l:{x}:{c}") for x in REGION_ORDER])
+    rows.append([InlineKeyboardButton("All regions", callback_data=f"l:{ANY}:{c}"),
+                 InlineKeyboardButton("« Back", callback_data=f"m:b:{r}:{c}")])
+    return InlineKeyboardMarkup(rows)
+
+
+def company_picker(region: str | None, company: str | None) -> InlineKeyboardMarkup:
+    r, c = _enc(region), _enc(company)
+    rows = _rows([InlineKeyboardButton(n, callback_data=f"l:{r}:{n}") for n in COMPANIES])
+    rows.append([InlineKeyboardButton("All companies", callback_data=f"l:{r}:{ANY}"),
+                 InlineKeyboardButton("« Back", callback_data=f"m:b:{r}:{c}")])
+    return InlineKeyboardMarkup(rows)
+
+
+def pref_region_keyboard() -> InlineKeyboardMarkup:
+    rows = _rows([InlineKeyboardButton(_region_label(x), callback_data=f"p:r:{x}") for x in REGION_ORDER])
+    rows.append([InlineKeyboardButton("All regions (clear)", callback_data=f"p:r:{ANY}")])
+    return InlineKeyboardMarkup(rows)
+
+
+def pref_company_keyboard() -> InlineKeyboardMarkup:
+    rows = _rows([InlineKeyboardButton(n, callback_data=f"p:c:{n}") for n in COMPANIES])
+    rows.append([InlineKeyboardButton("All companies (clear)", callback_data=f"p:c:{ANY}")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _check_region(v: str) -> str | None:
+    if v == ANY:
+        return None
+    if v not in REGION_CODES:
+        raise ValueError(v)
+    return v
+
+
+def _check_company(v: str) -> str | None:
+    if v == ANY:
+        return None
+    name = match_company(v)
+    if not name:
+        raise ValueError(v)
+    return name
+
+
+def parse_callback(data: str | None) -> tuple:
+    """Validate button data. Returns ("latest", region, company), ("menu", which, region, company)
+    or ("pref", which, value); raises ValueError for anything else (old or forged buttons)."""
+    parts = (data or "").split(":")
+    if len(parts) == 3 and parts[0] == "l":
+        return ("latest", _check_region(parts[1]), _check_company(parts[2]))
+    if len(parts) == 4 and parts[0] == "m" and parts[1] in ("r", "c", "b"):
+        return ("menu", parts[1], _check_region(parts[2]), _check_company(parts[3]))
+    if len(parts) == 3 and parts[0] == "p" and parts[1] == "r":
+        return ("pref", "r", _check_region(parts[2]))
+    if len(parts) == 3 and parts[0] == "p" and parts[1] == "c":
+        return ("pref", "c", _check_company(parts[2]))
+    raise ValueError(data)
 
 
 def parse_filter(args: list[str], saved: tuple) -> tuple:
@@ -81,8 +230,27 @@ def parse_filter(args: list[str], saved: tuple) -> tuple:
 
 
 # ------------------------------------------------------------------ commands
+def start_keyboard() -> InlineKeyboardMarkup:
+    # Reuses the /latest button actions; "By region/company" opens the one-off pickers.
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("📰 Latest news", callback_data=f"l:{ANY}:{ANY}"),
+        InlineKeyboardButton("🌍 By region", callback_data=f"m:r:{ANY}:{ANY}"),
+        InlineKeyboardButton("🏢 By company", callback_data=f"m:c:{ANY}:{ANY}"),
+    ]])
+
+
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await _reply(update, HELP)
+    c = _ctx(context)
+    user = update.effective_user
+    await _reply(update, greeting(user.first_name if user else None, c.settings), start_keyboard())
+
+
+def help_text(c: "AppContext", update: Update) -> str:
+    return HELP + (ADMIN_HELP if _is_admin(c, update) else "")
+
+
+async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await _reply(update, help_text(_ctx(context), update))
 
 
 async def cmd_latest(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -91,58 +259,70 @@ async def cmd_latest(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     chat_id = update.effective_chat.id
     region, company = parse_filter(context.args or [], c.db.get_prefs(chat_id))
+    await _send_latest(update, c, region, company)
+
+
+async def _send_latest(update: Update, c: AppContext, region: str | None, company: str | None) -> None:
     d = await asyncio.to_thread(
         c.pipeline.prepare_digest, region=region, company=company, limit=8, lookback_hours=72
     )
+    keyboard = latest_keyboard(region, company)
     if not d.messages:
-        await _reply(update, "Nothing matching yet. Try <code>/latest all</code> or check back after the next fetch.")
+        await _reply(update, "Nothing matching yet. Pick another filter below, or check back after the next fetch.",
+                     keyboard)
         return
-    for m in d.messages:
-        await _reply(update, m)
+    for i, m in enumerate(d.messages):
+        await _reply(update, m, keyboard if i == len(d.messages) - 1 else None)
 
 
 async def cmd_region(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     c = _ctx(context)
+    chat_id = update.effective_chat.id
     if not context.args:
-        await _reply(update, "Usage: <code>/region cn</code> · see /regions. Use <code>/region all</code> to clear.")
+        current = c.db.get_prefs(chat_id)[0]
+        now = _region_label(current) if current else "all regions"
+        await _reply(update, f"Now showing: <b>{now}</b>. Which region do you want?", pref_region_keyboard())
         return
     val = context.args[0].lower()
-    chat_id = update.effective_chat.id
     _, company = c.db.get_prefs(chat_id)
     if val in ("all", "any", "none"):
         c.db.set_prefs(chat_id, None, company)
-        await _reply(update, "Region filter cleared.")
+        await _reply(update, region_saved_text(None))
     elif val in REGION_CODES:
         c.db.set_prefs(chat_id, val, company)
-        await _reply(update, f"Default region set to <b>{html.escape(val)}</b>.")
+        await _reply(update, region_saved_text(val))
     else:
-        await _reply(update, "Unknown region. See /regions.")
+        await _reply(update, "I don't know that region. Pick one:", pref_region_keyboard())
 
 
 async def cmd_company(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     c = _ctx(context)
+    chat_id = update.effective_chat.id
     if not context.args:
-        await _reply(update, "Usage: <code>/company OpenAI</code> · see /companies. Use <code>/company all</code> to clear.")
+        current = c.db.get_prefs(chat_id)[1]
+        now = html.escape(current) if current else "all companies"
+        await _reply(update, f"Now following: <b>{now}</b>. Which company do you want?", pref_company_keyboard())
         return
     name = " ".join(context.args)
-    chat_id = update.effective_chat.id
     region, _ = c.db.get_prefs(chat_id)
     if name.lower() in ("all", "any", "none"):
         c.db.set_prefs(chat_id, region, None)
-        await _reply(update, "Company filter cleared.")
+        await _reply(update, company_saved_text(None))
     elif match_company(name):
         c.db.set_prefs(chat_id, region, match_company(name))
-        await _reply(update, f"Default company set to <b>{html.escape(match_company(name))}</b>.")
+        await _reply(update, company_saved_text(match_company(name)))
     else:
-        await _reply(update, "Unknown company. See /companies.")
+        await _reply(update, "I don't follow that company yet. Pick one:", pref_company_keyboard())
 
 
 async def cmd_regions(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await _reply(update, "Regions: " + ", ".join(f"<code>{r}</code>" for r in sorted(REGION_CODES)))
+    lines = [f"{_region_label(r)} · <code>{r}</code>" for r in REGION_ORDER]
+    await _reply(update, "<b>Regions</b>\n" + "\n".join(lines) + "\n\nExample: <code>/latest in</code>, or send /region")
 
 
 async def cmd_companies(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await _reply(update, "Companies: " + ", ".join(html.escape(n) for n in COMPANIES))
+    await _reply(update, "<b>Companies I follow</b>\n" + ", ".join(html.escape(n) for n in COMPANIES)
+                 + "\n\nExample: <code>/latest OpenAI</code>, or send /company")
 
 
 async def cmd_sources(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -183,6 +363,170 @@ async def cmd_publish(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
     n, ok = await asyncio.to_thread(publish_daily, c.pipeline, c.publishers)
     await _reply(update, f"Published {n} stories." if ok else "Publishing failed; see logs.")
+
+
+async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    c = _ctx(context)
+    q = update.callback_query
+    try:
+        action = parse_callback(q.data)
+    except ValueError:
+        await q.answer("This button has expired. Send /latest again.")
+        return
+
+    if action[0] == "latest":
+        if _limited(c, update):
+            await q.answer("One moment…")
+            return
+        await q.answer()
+        await _send_latest(update, c, action[1], action[2])
+
+    elif action[0] == "menu":
+        _, which, region, company = action
+        build = {"r": region_picker, "c": company_picker, "b": latest_keyboard}[which]
+        await q.answer()
+        try:
+            await q.edit_message_reply_markup(reply_markup=build(region, company))
+        except BadRequest as exc:  # double tap: "message is not modified"
+            if "not modified" not in str(exc).lower():
+                raise
+
+    else:  # "pref"
+        _, which, value = action
+        chat_id = update.effective_chat.id
+        region, company = c.db.get_prefs(chat_id)
+        if which == "r":
+            region = value
+            text = region_saved_text(value)
+        else:
+            company = value
+            text = company_saved_text(value)
+        c.db.set_prefs(chat_id, region, company)
+        await q.answer()
+        await q.edit_message_text(text, parse_mode=ParseMode.HTML)
+
+
+# ------------------------------------------------------------------ plain-text messages (no LLM)
+# Regions by NAME only: the codes "in", "us", "me" are everyday words ("nvidia in china", "tell us").
+_TEXT_REGIONS = [
+    ("cn", r"china|chinese|beijing|shanghai|shenzhen|\bprc\b|\bcn\b"),
+    ("in", r"india|indian|bharat|bengaluru|bangalore|delhi|mumbai|hyderabad"),
+    ("us", r"\busa\b|\bu\.s\.a?\.?|america|american|united states|silicon valley|(?-i:\bUS\b)"),
+    ("uk", r"\buk\b|britain|british|england|london|united kingdom"),
+    ("eu", r"\beu\b|europe|european|brussels"),
+    ("jp", r"japan|japanese|tokyo|\bjp\b"),
+    ("kr", r"korea|korean|seoul|\bkr\b"),
+    ("me", r"middle east|\buae\b|dubai|abu dhabi|saudi|qatar|israel"),
+    ("global", r"global|world|worldwide|international"),
+]
+_TEXT_REGION_RE = [(code, re.compile(p, re.I)) for code, p in _TEXT_REGIONS]
+_GREETING_RE = re.compile(
+    r"^\W*(hi+|hello+|hey+|hai|hlo+|helo+|hy+|heya|hiya|sup|wassup|namaste|namaskar(am)?|vanakkam|hola|yo|gm|"
+    r"good (morning|afternoon|evening|day)|start|menu)\b", re.I)
+_THANKS_RE = re.compile(r"\b(thanks?|thank (you|u)|thanku|thx|thnx|tnx|tq|ty|dhanyavad\w*)\b", re.I)
+_YOU = r"(you|u|ya|yu)"  # chat shorthand: "what can u do"
+_WHO = rf"({_YOU}|it|this( bot)?|the bot|bot)"
+_HELP_RE = re.compile(
+    rf"\b(help|commands?|how (do|does|to|can)|wh?at (can|do|does|will) {_WHO}( \w+)? do|wh?at (are|r) {_YOU}|"
+    rf"who (are|r) {_YOU}|wh?at is this( bot)?|about (this|{_YOU})|features?|guide|instructions?)\b", re.I)
+_THERE_RE = re.compile(rf"\b((are|r) )?{_YOU} there\b|\banyone (there|here)\b", re.I)
+_NEWS_RE = re.compile(r"\b(news|latest|top|stories|story|updates?|headlines?|today|digest|what'?s new|all)\b", re.I)
+
+
+def _first_match(text: str, patterns) -> str | None:
+    best = None  # (position, value): the earliest mention wins
+    for value, regexes in patterns:
+        for rx in regexes:
+            m = rx.search(text)
+            if m and (best is None or m.start() < best[0]):
+                best = (m.start(), value)
+    return best[1] if best else None
+
+
+def understand_text(text: str) -> tuple:
+    """Map a free-text message to an action, by keywords only.
+    Returns ("latest", region, company) with None = not mentioned, or ("greet",), ("thanks",), ("help",), ("unknown",)."""
+    text = (text or "")[:300]
+    company = _first_match(text, [(n, [re.compile(rf"\b{re.escape(n)}\b", re.I), *_COMPANY_RE[n]]) for n in COMPANIES])
+    region = _first_match(text, [(code, [rx]) for code, rx in _TEXT_REGION_RE])
+    if company or region:
+        return ("latest", region, company)
+    if _GREETING_RE.search(text) or _THERE_RE.search(text):
+        return ("greet",)
+    if _THANKS_RE.search(text):
+        return ("thanks",)
+    if _HELP_RE.search(text):
+        return ("help",)
+    if _NEWS_RE.search(text):
+        return ("latest", None, None)
+    return ("unknown",)
+
+
+_SMALL_TALK_RE = re.compile(  # the whole message is just a greeting / thanks (+ maybe one word: "hi bot")
+    rf"(?:{_GREETING_RE.pattern[1:]}|\W*{_THANKS_RE.pattern})(\s+\w+)?[\s\W]*$", re.I)
+
+
+def is_small_talk(text: str) -> bool:
+    return bool(_SMALL_TALK_RE.match((text or "").strip()))
+
+
+async def _typing(update: Update) -> None:
+    try:
+        await update.effective_chat.send_action(ChatAction.TYPING)
+    except Exception:
+        pass  # cosmetic
+
+
+async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    c = _ctx(context)
+    msg = update.effective_message
+    text = (msg.text if msg else "") or ""
+    action = understand_text(text)
+    chat = _chat(c)
+    # Conversational answer by the LLM, except for plain greetings/thanks and help (instant, free, with buttons).
+    if chat.available and not is_small_talk(text) and action[0] != "help":
+        if _limited(c, update):
+            return
+        user_id = update.effective_user.id if update.effective_user else 0
+        try:
+            chat.take_quota(user_id)
+        except ChatLimitReached as lim:
+            if lim.first_time:
+                await _reply(update, "You've reached today's limit for AI answers, so I'll show the standard "
+                                     "results until tomorrow. 🙂")
+        else:
+            await _typing(update)
+            region, company = (action[1], action[2]) if action[0] == "latest" else (None, None)
+            try:
+                reply = await asyncio.to_thread(chat.answer, update.effective_chat.id, text, region, company)
+                await _reply(update, reply)
+                return
+            except Exception as exc:
+                log.warning("chat answer failed, using keyword reply: %s", str(exc)[:300])
+        await _keyword_reply(update, c, action, cooldown_done=True)
+        return
+    await _keyword_reply(update, c, action)
+
+
+async def _keyword_reply(update: Update, c: AppContext, action: tuple, cooldown_done: bool = False) -> None:
+    user = update.effective_user
+    if action[0] == "greet":
+        await _reply(update, greeting(user.first_name if user else None, c.settings), start_keyboard())
+    elif action[0] == "thanks":
+        await _reply(update, "You're welcome! 🙂 Ask me anything about AI news, any time.")
+    elif action[0] == "help":
+        await _reply(update, help_text(c, update))
+    elif action[0] == "latest":
+        if not cooldown_done and _limited(c, update):
+            return
+        saved_region, saved_company = c.db.get_prefs(update.effective_chat.id)
+        _, region, company = action
+        # Like "/latest OpenAI": what the message names wins, saved defaults fill the rest.
+        await _send_latest(update, c, region or saved_region, company or saved_company)
+    else:
+        await _reply(update, "Sorry, I didn't catch that. 🤔 Try <b>news</b>, a company (<i>OpenAI</i>, "
+                             "<i>NVIDIA</i>) or a country (<i>India</i>, <i>China</i>), or tap a button:",
+                     start_keyboard())
 
 
 # ------------------------------------------------------------------ scheduled jobs
@@ -244,17 +588,22 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def _post_init(app: Application) -> None:
+    # The bot's @username (known after login): channel digests tell readers where to ask questions.
+    app.bot_data["ctx"].pipeline.bot_username = app.bot.username or ""
     await app.bot.set_my_commands(
         [
-            BotCommand("latest", "Top AI stories now"),
-            BotCommand("region", "Set default region filter"),
-            BotCommand("company", "Set default company filter"),
-            BotCommand("regions", "List region codes"),
-            BotCommand("companies", "List tracked companies"),
-            BotCommand("sources", "List monitored sources"),
-            BotCommand("help", "Help"),
+            BotCommand("latest", "📰 Today's top AI stories"),
+            BotCommand("region", "🌍 Always show one region"),
+            BotCommand("company", "🏢 Always follow one company"),
+            BotCommand("help", "❓ How to use"),
         ]
     )
+    # The greeting on the empty chat screen. Cosmetic: never block startup on it.
+    try:
+        await app.bot.set_my_description(BOT_DESCRIPTION)
+        await app.bot.set_my_short_description(BOT_SHORT_DESCRIPTION)
+    except Exception as exc:
+        log.warning("could not set bot description: %s", type(exc).__name__)
 
 
 def build_application(ctx: AppContext) -> Application:
@@ -265,11 +614,14 @@ def build_application(ctx: AppContext) -> Application:
     app.bot_data["ctx"] = ctx
 
     for name, fn in [
-        ("start", cmd_start), ("help", cmd_start), ("latest", cmd_latest), ("region", cmd_region),
+        ("start", cmd_start), ("help", cmd_help), ("latest", cmd_latest), ("region", cmd_region),
         ("company", cmd_company), ("regions", cmd_regions), ("companies", cmd_companies),
         ("sources", cmd_sources), ("status", cmd_status), ("ingest", cmd_ingest), ("publish", cmd_publish),
     ]:
         app.add_handler(CommandHandler(name, fn))
+    app.add_handler(CallbackQueryHandler(on_button))
+    # Plain text, private chats only: in a group the bot would answer everybody's messages.
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & filters.ChatType.PRIVATE, on_text))
     app.add_error_handler(on_error)
 
     hh, mm = (int(x) for x in s.digest_time.split(":"))
