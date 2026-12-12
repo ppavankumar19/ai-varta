@@ -94,7 +94,7 @@ docker compose up -d --build
 | LLM summaries | `LLM_PROVIDER=gemini` + `GEMINI_API_KEY=…` (or `anthropic` + `ANTHROPIC_API_KEY`, `openai`, `groq`, `ollama`); `LLM_MODEL=` empty = provider default. Test with `ainews check-llm` (see §4a) |
 | Breaking alerts | `BREAKING_THRESHOLD=5.5`, `BREAKING_MAX_PER_DAY=3` |
 | Per-region channels | `REGION_CHANNELS=cn=@ai_news_cn,in=@ai_news_in` |
-| Dead-man's switch | `HEALTHCHECK_URL=` (healthchecks.io or an Uptime Kuma push URL) |
+| Down alert | `HEALTHCHECK_URL=` (healthchecks.io or an Uptime Kuma push URL); see §4c |
 | Hacker News / arXiv | `enabled: true` on `hn-ai` / `arxiv-cs-ai` in `sources.yaml` |
 
 ### 4a. LLM summaries: switching providers
@@ -112,6 +112,11 @@ Only `.env` changes; restart the bot afterwards. Leave `LLM_MODEL=` empty unless
 
 ### 4b. LLM chat
 With an LLM configured, plain-text questions in a private chat with the bot get conversational answers built from the stored stories, with source links. Daily caps: `CHAT_DAILY_LIMIT_USER=30`, `CHAT_DAILY_LIMIT_TOTAL=300` (in `.env`; reset at midnight and on restart). `LLM_PROVIDER=none` turns it off (keyword replies only). User messages are sent to the LLM provider (on Gemini's free tier, Google may use them to improve its products).
+
+### 4c. When the bot is offline
+- **Users:** the bot's description (shown before Start) says that if it doesn't reply it is briefly offline and will answer when back. Messages sent while it is down are kept by Telegram (up to 24 h) and answered after a restart, with one "Sorry for the slow reply, I was offline" note per chat.
+- **You (alert):** create a free check at healthchecks.io → Period **1 hour**, Grace **30 minutes** → copy the ping URL into `HEALTHCHECK_URL=` → restart. The bot pings after every hourly fetch; if pings stop, healthchecks.io emails you (it can also message you on Telegram: Integrations → Telegram).
+- A bot cannot reply while its program is stopped; nothing on Telegram's side can send an automatic "I'm down" message. The 08:00 digest is skipped if the bot is not running at 08:00.
 
 ## 5. Add a news source (no code)
 Append one line to `config/sources.yaml`:

@@ -245,3 +245,33 @@ def test_admin_commands_only_in_admins_help():
     app.settings = dataclasses.replace(app.settings, admin_ids=frozenset({1}))
     assert "/publish" not in help_text(app, _update(None, user_id=7))
     assert "/publish" in help_text(app, _update(None, user_id=1))
+
+
+# ---------------------------------------------------------------- offline handling
+from datetime import datetime as _dt, timedelta, timezone as _tz  # noqa: E402
+
+from telegram import Chat, Message, Update as TgUpdate, User  # noqa: E402
+
+from ainews.bot import LATE_NOTE, note_if_late  # noqa: E402
+
+
+def _tg_update(age_s, chat_type="private", chat_id=5, uid=1):
+    msg = Message(uid, _dt.now(_tz.utc) - timedelta(seconds=age_s), Chat(chat_id, chat_type),
+                  from_user=User(chat_id, "x", False), text="hi")
+    return TgUpdate(uid, message=msg)
+
+
+def test_late_message_gets_one_apology_per_chat(monkeypatch):
+    sent = AsyncMock()
+    monkeypatch.setattr(Message, "reply_text", sent)
+    ctx = SimpleNamespace(application=SimpleNamespace(bot_data={}))
+    asyncio.run(note_if_late(_tg_update(10), ctx))                     # fresh: nothing
+    assert sent.await_count == 0
+    asyncio.run(note_if_late(_tg_update(600, uid=2), ctx))             # sent while offline
+    asyncio.run(note_if_late(_tg_update(500, uid=3), ctx))             # same chat: no second apology
+    asyncio.run(note_if_late(_tg_update(600, "group", chat_id=-9, uid=4), ctx))   # groups: never
+    assert sent.await_count == 1 and sent.await_args.args[0] == LATE_NOTE
+
+
+def test_description_mentions_offline_and_fits():
+    assert "offline" in BOT_DESCRIPTION and len(BOT_DESCRIPTION) <= 512

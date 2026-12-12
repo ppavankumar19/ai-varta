@@ -13,7 +13,9 @@ from zoneinfo import ZoneInfo
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions, Update
 from telegram.constants import ChatAction, ParseMode
 from telegram.error import BadRequest
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import (
+    Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, TypeHandler, filters,
+)
 
 from .config import Settings
 from .chat import ChatAssistant, ChatLimitReached
@@ -42,9 +44,11 @@ ADMIN_HELP = "\n\n<i>Admin:</i> /status · /ingest · /publish"
 
 # Shown by Telegram on the empty chat screen, before the user taps Start (limits: 512 / 120 characters).
 BOT_DESCRIPTION = (
-    "👋 Hi! I'm AI Varta. I collect AI news from company blogs, AI outlets, regional media and "
-    "government sources (US, EU, UK, China, India and more), remove duplicates and rank the stories.\n\n"
-    "Tap Start to see the latest stories and filter them by region or company."
+    "👋 Hi! I'm AI Varta. I collect the day's AI news from labs, tech media and governments worldwide, "
+    "and answer your questions about it.\n\n"
+    "Tap Start to begin.\n\n"
+    "⏳ If I don't reply, I'm briefly offline for maintenance. Your message is kept, and I'll answer "
+    "as soon as I'm back."
 )
 BOT_SHORT_DESCRIPTION = "Daily AI news digest from labs, outlets and governments worldwide."
 
@@ -583,6 +587,27 @@ async def digest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         await _notify_admins(context, "🚨 Daily digest failed after retries. Check the logs.")
 
 
+LATE_AFTER_S = 90  # a message this old when we see it arrived while the bot was offline
+LATE_NOTE = "Sorry for the slow reply, I was offline for a bit 🙏 Here's my answer:"
+
+
+async def note_if_late(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Runs before every handler. Messages sent while the bot was down are delivered when it comes
+    back (Telegram keeps them up to 24 h); apologise once per chat, then the normal handler answers."""
+    if not isinstance(update, Update) or not update.message or not update.effective_chat:
+        return
+    if update.effective_chat.type != "private":
+        return
+    age = time.time() - update.message.date.timestamp()
+    noted = context.application.bot_data.setdefault("late_noted", set())
+    if age > LATE_AFTER_S and update.effective_chat.id not in noted:
+        noted.add(update.effective_chat.id)
+        try:
+            await update.message.reply_text(LATE_NOTE)
+        except Exception as exc:
+            log.warning("late note failed: %s", type(exc).__name__)
+
+
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     log.error("handler error: %s", type(context.error).__name__, exc_info=context.error)
 
@@ -619,6 +644,7 @@ def build_application(ctx: AppContext) -> Application:
         ("sources", cmd_sources), ("status", cmd_status), ("ingest", cmd_ingest), ("publish", cmd_publish),
     ]:
         app.add_handler(CommandHandler(name, fn))
+    app.add_handler(TypeHandler(Update, note_if_late), group=-1)  # before everything else
     app.add_handler(CallbackQueryHandler(on_button))
     # Plain text, private chats only: in a group the bot would answer everybody's messages.
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & filters.ChatType.PRIVATE, on_text))
@@ -633,4 +659,5 @@ def build_application(ctx: AppContext) -> Application:
 def run_bot(ctx: AppContext) -> None:
     app = build_application(ctx)
     log.info("bot started; digest daily at %s %s", ctx.settings.digest_time, ctx.settings.timezone)
-    app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
+    # Keep messages sent while the bot was offline and answer them now (note_if_late apologises first).
+    app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=False)

@@ -61,6 +61,10 @@ _Last updated: 2026-12-12_
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
 ## Session log
+### 2026-12-12 (Batch A: offline handling)
+- Owner wanted a "server is down" reply. Not possible while the program is stopped (Telegram has no auto-reply for bots), so: (a) the bot description now says it may be briefly offline and will answer when back; (b) `drop_pending_updates=False`: messages sent during downtime are answered after restart, with one apology per private chat (`note_if_late`, messages older than 90 s); (c) down alerts via the existing `HEALTHCHECK_URL` ping (setup in `SETUP_GUIDE.md` §4c, owner to create the check).
+- Commits made on owner's request (6 commits, simple messages, no AI attribution); AI trailer removed from all branch history. 2 new tests; **139 pass**.
+
 ### 2026-12-12 (channel → bot pointer)
 - Checked: commands posted in the channel are ignored (the library passes only private/group messages to command handlers); subscribers can't post; comments live in a linked group the bot isn't in. So the channel is broadcast-only and questions belong in the bot chat.
 - Channel digest footer now ends with "💬 Questions about this news? Ask @Ai_Vartha_Bot" (bot username from Telegram at startup) instead of "/latest for more"; `/latest` in the bot chat unchanged. `ainews digest --post` from the CLI (no bot running) has no username, so no pointer line. 2 new tests; **137 pass**.
@@ -147,10 +151,20 @@ _Last updated: 2026-12-12_
 - Database: SQLite at `ai-news-agent/data/ainews.db` (gitignored); backups in `data/backups/`
 
 ## Commits
+Branch history was rewritten on 2026-12-12 to remove the AI attribution trailer (messages only; files identical; `main` untouched), so the hashes below differ from the ones on GitHub until the next force-push.
+
 | Hash | Branch | Message | Pushed |
 |---|---|---|---|
 | `1a7e58e` | main | Initial commit: AI news Telegram agent with scope and implementation docs | ✅ |
-| `88567d7` | fix/cleanup-and-bugfixes | Remove duplicate project copies | ✅ |
-| `e84d25d` | fix/cleanup-and-bugfixes | Fix partial-delivery duplicates, ETag handling, tagging false positives, undated items; add tests | ✅ |
-| `fced004` | fix/cleanup-and-bugfixes | Fix Microsoft/arXiv feed URLs, filter GOV.UK, update docs | ✅ |
-| `a4a6d0d` | fix/cleanup-and-bugfixes | docs: add project docs in docs folder | ✅ |
+| `4b4ed5e` | fix/cleanup-and-bugfixes | Remove duplicate project copies | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `8d5bbfd` | fix/cleanup-and-bugfixes | Fix partial-delivery duplicates, ETag handling, tagging false positives, undated items; add tests | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `58ff5c9` | fix/cleanup-and-bugfixes | Fix Microsoft/arXiv feed URLs, filter GOV.UK, update docs | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `a8e8ec5` | fix/cleanup-and-bugfixes | docs: add project docs in docs folder | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `a9d9dc4` | fix/cleanup-and-bugfixes | feat: add India sources, enable Anthropic scraper, parse HTML cards | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `b536746` | fix/cleanup-and-bugfixes | fix: count each duplicate copy once; record Telegram setup | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `1a96f81` | fix/cleanup-and-bugfixes | fix: stop tagging llama.cpp as Meta; use feed content for Google summaries | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `78661dc` | fix/cleanup-and-bugfixes | feat: add switchable LLM provider for summaries | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `1e348a8` | fix/cleanup-and-bugfixes | feat: reorganise the digest around top stories | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `506e194` | fix/cleanup-and-bugfixes | feat: add an AI chat assistant that answers from collected stories | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `16652e3` | fix/cleanup-and-bugfixes | feat: make the bot interactive | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `0a9998c` | fix/cleanup-and-bugfixes | docs: record Phase 2 in the project docs | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
