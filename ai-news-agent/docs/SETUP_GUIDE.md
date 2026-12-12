@@ -50,6 +50,18 @@ To keep test data out of the real database, add a scratch path in front of the c
 6. Test one real post: `ainews digest --post` (publishes, and marks those stories as posted).
 7. Run the bot locally: `ainews run`, then send `/help` and `/latest` to the bot.
 
+### 2.1 Channel description (set by hand in Telegram)
+Channel → Edit → Description (max 255 characters). Suggested text:
+```
+🤖 Your daily dose of AI news, simply explained.
+
+☀️ Top stories every morning at 8 AM IST
+🌍 From AI labs, tech media & governments worldwide
+
+💬 Got a question? Ask @Ai_Vartha_Bot
+```
+The channel is broadcast-only: members can't post, and commands typed in the channel are ignored. Questions go to the bot's private chat (the digest footer links it). Until the bot runs 24/7 on a server, the 8 AM line is a promise only if the laptop bot is running at 08:00.
+
 **Links:** some Indian ISPs block or redirect `t.me` (on this network it resolved to an ISP address, not Telegram's 149.154.x.x). Share **`https://telegram.me/<channel>`** instead, or the `@username` to search in the app. The bot is unaffected: it uses `api.telegram.org`.
 
 **`TELEGRAM_CHANNEL_ID` must be the channel, not the bot.** Setting it to the bot's own `@username` makes posting fail. `TELEGRAM_ADMIN_IDS` is *your* user id (from @userinfobot), not the bot's id (the bot id is the number before `:` in the token) and not a phone number.
@@ -79,11 +91,27 @@ docker compose up -d --build
 ## 4. Optional features (all in `.env`)
 | Feature | Setting |
 |---|---|
-| Claude summaries | `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=…`, `LLM_MODEL=claude-haiku-5-5` |
+| LLM summaries | `LLM_PROVIDER=gemini` + `GEMINI_API_KEY=…` (or `anthropic` + `ANTHROPIC_API_KEY`, `openai`, `groq`, `ollama`); `LLM_MODEL=` empty = provider default. Test with `ainews check-llm` (see §4a) |
 | Breaking alerts | `BREAKING_THRESHOLD=5.5`, `BREAKING_MAX_PER_DAY=3` |
 | Per-region channels | `REGION_CHANNELS=cn=@ai_news_cn,in=@ai_news_in` |
 | Dead-man's switch | `HEALTHCHECK_URL=` (healthchecks.io or an Uptime Kuma push URL) |
 | Hacker News / arXiv | `enabled: true` on `hn-ai` / `arxiv-cs-ai` in `sources.yaml` |
+
+### 4a. LLM summaries: switching providers
+Only `.env` changes; restart the bot afterwards. Leave `LLM_MODEL=` empty unless you want a specific model.
+
+| Provider | `.env` lines | Key from | Notes |
+|---|---|---|---|
+| Gemini | `LLM_PROVIDER=gemini`, `GEMINI_API_KEY=…` | Google AI Studio → Get API key | default `gemini-3.5-flash-lite`; free tier exists (Google may use free-tier prompts to improve products; public news only here) |
+| Claude | `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=…` | Claude Console (`ant auth login`, or create a key) | default `claude-haiku-5-5`; uses the `anthropic` SDK (in requirements.txt) |
+| OpenAI | `LLM_PROVIDER=openai`, `OPENAI_API_KEY=…`, `LLM_MODEL=<model>` | platform.openai.com | no default model: set one |
+| Groq | `LLM_PROVIDER=groq`, `GROQ_API_KEY=…`, `LLM_MODEL=<model>` | console.groq.com | no default model: set one from Groq's current list |
+| Ollama (local) | `LLM_PROVIDER=ollama`, `LLM_MODEL=llama3.2` (`LLM_BASE_URL=` for another machine) | none | run `ollama pull <model>` first; slow on CPU |
+
+`ainews check-llm` summarises one stored story with the chosen provider, prints it next to the free summary with the time taken, and saves/posts nothing. A wrong key shows the provider's error there. In normal runs any LLM error falls back to the free summary (logged as a warning). Summaries already in the database are kept; only new stories get LLM summaries.
+
+### 4b. LLM chat
+With an LLM configured, plain-text questions in a private chat with the bot get conversational answers built from the stored stories, with source links. Daily caps: `CHAT_DAILY_LIMIT_USER=30`, `CHAT_DAILY_LIMIT_TOTAL=300` (in `.env`; reset at midnight and on restart). `LLM_PROVIDER=none` turns it off (keyword replies only). User messages are sent to the LLM provider (on Gemini's free tier, Google may use them to improve its products).
 
 ## 5. Add a news source (no code)
 Append one line to `config/sources.yaml`:
@@ -91,6 +119,7 @@ Append one line to `config/sources.yaml`:
 - {id: my-source, name: My Source, type: rss, url: "https://example.com/feed", region: jp, kind: news, weight: 1.0, ai_filter: true}
 ```
 Then run `ainews check-sources` and restart the bot. Use `ai_filter: true` for feeds that aren't only about AI.
+If a feed's summaries look like image descriptions or junk, add `text_from: content` to read the entry's content field instead (used by `google-ai`).
 
 ## 6. Troubleshooting
 | Symptom | Fix |

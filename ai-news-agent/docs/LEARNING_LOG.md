@@ -23,6 +23,9 @@ The Anthropic news page puts each story in an `<article>` card with a category l
 - **Parse readable dates** with a few `strptime` formats; return None rather than guess.
 - **Find a card's edge by meaning, not by counting links.** "Stop at the first container with >1 link" stopped too early (the category and image links live in the same card). The right rule: stop when the container holds a *different story's* link.
 
+### Measure before changing a default (2026-12-04)
+Google's feed put image alt text in `<description>` ("Three angled card overlays…") and the real teaser in `<content>`. The tempting fix, "prefer content everywhere", was checked first against every feed: it would have made The Verge (photo captions) and AWS ("This post was reviewed and updated…") worse. So the default stayed and one source opts in (`text_from: content`). **Fix the exception, not the rule, and compare before switching.**
+
 ### Dates matter
 Items without a date get "now", which makes old posts look fresh. For HTML pages we read a nearby `<time datetime>`. **Lesson (2026-12-04):** when looking for a date near a link, stop once the container holds other links, or you pick up a *neighbouring* story's date (a real bug, caught by a test).
 
@@ -97,3 +100,10 @@ Only a few tags are allowed (`<b> <i> <a> <code>`). Every `<`, `>` and `&` that 
 - **SQLite from threads:** one connection with `check_same_thread=False`, guarded by a lock; WAL mode lets reads and writes overlap.
 - **SQLite online backup:** `conn.backup(other)` copies a live database safely, unlike copying the file while it's being written.
 - **Testing without the network:** a `FakeHttp` class returns a canned feed, so the whole pipeline (ingest → dedupe → digest → publish) is tested in a few seconds. `monkeypatch` swaps functions (e.g. `time.sleep`) during a test.
+
+### Thinking tokens count against `max_tokens` (2026-12-12)
+Newer models (Claude Haiku 5.5, Gemini 3.x) think before answering by default, and that thinking is billed as output and counts toward the token limit. The old summary call used `max_tokens: 150`: enough for a 45-word summary, but the thinking could use it all up and return an empty answer. **Set the effort low, give the limit room (1024), and cap the text you keep instead.** Also: retry only errors that can fix themselves (429, 5xx, network); a bad key returns the same 400 every time.
+
+### Cache only what is expensive, and isolate tests from `.env` (2026-12-12)
+Saving every summary meant free ones saved *before* the API key existed blocked Gemini forever, and a single failed call froze the fallback in place. **Cache the expensive result only (the LLM's), recompute the cheap one.** Separately, tests built settings from the real `.env`, so adding a key made the test suite call a paid API. A `conftest.py` that forces safe values (no LLM, console publisher) keeps tests offline whatever the developer's `.env` says.
+

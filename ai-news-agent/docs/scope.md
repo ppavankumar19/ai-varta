@@ -10,7 +10,7 @@ Telegram channel every day, plus an interactive bot for on-demand lookups.
 | Topic | Assumption | Why |
 |---|---|---|
 | Telegram mode | **Bot API** (not a user-account client) | Official, stable, ToS-compliant, no phone-number login or ban risk |
-| Delivery | One **public or private channel** for the daily digest + the same bot answers commands in DMs/groups | Channel = broadcast; bot = on-demand filtering |
+| Delivery | One **public or private channel** for the daily digest + the same bot answers commands in DMs/groups, and plain-text questions in DMs | Channel = broadcast only (members can't post; commands there are ignored); bot = on-demand filtering and Q&A |
 | Language | English output; sources mostly English | Keeps MVP simple. Multilingual is Phase 3 |
 | Hosting | One Ubuntu VM, one systemd service, SQLite file | Zero extra infrastructure; plenty for <100 sources |
 | Cost | Free by default (RSS + extractive summaries). LLM summaries optional | No mandatory paid APIs |
@@ -53,10 +53,11 @@ importance score · extractive summaries · SQLite · daily digest to channel ·
 `/latest /region /company /sources /status /publish` · logging, source-failure alerts.
 
 **Phase 2 (implemented, opt-in):** breaking alerts · per-region channels · Hacker News source · daily DB backups · Dockerfile · LLM summaries (env switch) · healthchecks.io ping.
+**Phase 2 (built 2026-12-12, interactive bot & AI):** interactive bot (welcome by first name, inline buttons for region/company, plain-text replies with chat shorthand, 4-item `/` menu, short help) · clearer digest (Top stories → Launches → Policy → Research → Industry, numbered linked headlines, story age) · switchable LLM provider (`LLM_PROVIDER=gemini|anthropic|openai|groq|ollama`, Gemini active) for summaries · LLM chat grounded in stored stories (source links, per-chat memory, any language, daily limits, keyword fallback) · channel footer pointing readers to the bot.
 **Phase 2 (still to do, data-driven):** tune weights/keywords after a week of output · add more regional sources (JP, KR, Middle East).
 
 **Phase 3:** multilingual sources with translation · embeddings-based clustering · weekly
-"what mattered" roundup · Postgres/S3 backup · small web dashboard · inline buttons / subscriptions.
+"what mattered" roundup · Postgres/S3 backup · small web dashboard · personal subscriptions (daily DM) · paging ("More ▸").
 
 ## 7. Out of scope
 - Republishing full article text (only headline + ≤300-char summary + link, with attribution).

@@ -104,8 +104,11 @@ Fetching is sequential on purpose (polite, simple); 17 sources ≈ 20–40 s per
 
 ### 3.5 Summarisation
 - **Default (free):** extractive — first 1–2 informative sentences, ≤260 chars.
-- **Optional LLM:** `LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY` → 1–2 sentence summaries via the Messages API
-  (default model `claude-haiku-5-5`, change with `LLM_MODEL`). Only the **~12 selected items per digest** are summarised
+- **Optional LLM:** `LLM_PROVIDER=gemini|anthropic|openai|groq|ollama` + that provider's key → 1–2 sentence summaries.
+  Gemini/OpenAI/Groq/Ollama share one OpenAI-compatible Chat Completions call (`summarizer.PROVIDERS`: address, default
+  model, extra fields such as Gemini's `reasoning_effort: low`); Claude uses the official `anthropic` SDK with `effort: low`.
+  `max_tokens` is 1024 because thinking tokens count against it; output is capped at 400 chars. Bad key / bad request is
+  not retried; 429 / 5xx / network errors are retried once. Only the **~12 selected items per digest** are summarised
   (cost is a few cents/day or less), results are cached in the DB, any failure silently falls back to extractive.
   Article text is passed inside `<article>` tags with an instruction to treat it as untrusted data (prompt-injection guard).
 
@@ -239,11 +242,11 @@ FETCHERS["hn"] = HackerNewsFetcher       # then: {id: hn, type: hn, url: "https:
 |---|---|---|---|
 | **0 – Setup** | 0.5 day | BotFather bot, channel, server user, repo on server | `ainews check-sources` runs on the server |
 | **1 – MVP** | 2–3 days (code is already here) | All components above, 15+ sources, daily digest, `/latest`, retry, alerts, systemd | 3 consecutive automatic daily digests, no duplicates |
-| **2 – Hardening & quality** | 1 week | *Built:* breaking alerts, regional channels, HN source, backups, Dockerfile, LLM option, healthcheck ping. *To do with real data:* tune weights/keywords after a week of output; add regional sources (JP, KR, Middle East, more CN/IN) | ≥80% relevance in spot check; ≥25 sources |
-| **3 – Growth** | 2–4 weeks | Breaking alerts, per-region channels, embeddings clustering, multilingual + translation, weekly roundup, inline buttons / subscriptions, Postgres, dashboard | Defined per feature |
+| **2 – Hardening & quality** | 1 week | *Built:* breaking alerts, regional channels, HN source, backups, Dockerfile, LLM option, healthcheck ping. *Built 2026-12-12 (interactive bot & AI):* interactive bot (welcome by first name, inline buttons for region/company, plain-text replies with chat shorthand, 4-item `/` menu, short help) · clearer digest (Top stories → Launches → Policy → Research → Industry, numbered linked headlines, story age) · switchable LLM provider (`LLM_PROVIDER=gemini|anthropic|openai|groq|ollama`, Gemini active) for summaries · LLM chat grounded in stored stories (source links, per-chat memory, any language, daily limits, keyword fallback) · channel footer pointing readers to the bot. *To do with real data:* tune weights/keywords after a week of output; add regional sources (JP, KR, Middle East, more CN/IN) | ≥80% relevance in spot check; ≥25 sources |
+| **3 – Growth** | 2–4 weeks | Embeddings clustering, multilingual sources + translation, weekly roundup, personal subscriptions, paging, Postgres, dashboard | Defined per feature |
 
 ## 9. Testing
-`pip install -r requirements-dev.txt && pytest -q` (29 tests) — covers URL canonicalisation, fuzzy dedupe, tagging/scoring, AI filter,
+`pip install -r requirements-dev.txt && pytest -q` (137 tests, ~5 s, no network: `tests/conftest.py` forces `LLM_PROVIDER=none` and `PUBLISHERS=console`) — covers bot buttons/greeting/plain text (`test_bot.py`), LLM providers (`test_llm.py`), LLM chat (`test_chat.py`), URL canonicalisation, fuzzy dedupe, tagging/scoring, AI filter,
 summary limits, message splitting, HTML escaping, YAML validity (≥10 enabled sources), full pipeline with a fake HTTP layer
 (ingest → stale/non-AI dropped → near-duplicate merged → idempotent re-run → digest → publish → not re-posted),
 failure logging + alert threshold, Hacker News parsing, breaking-alert threshold/cap/no-repeat, regional digests not consuming stories, backup rotation; plus (test_fixes.py) partial-delivery retry without duplicates, ETag only saved after a good parse, tagging false positives (Meta/meta, Act/act, Bill Gates), HTML `<time>` dates and first-fetch baselining. Network-dependent checks (live feeds, real Telegram) are done on the server with
@@ -257,6 +260,6 @@ failure logging + alert threshold, Hacker News parsing, breaking-alert threshold
   so enabling a scraper doesn't flood the digest with its archive. Later undated items are stamped with the fetch time.
 - Rule-based tagging misses nuance (sarcasm in tone, ambiguous names). It is a ranking aid, not ground truth.
 - Some company feeds put image alt-text in the description (e.g. "Three angled card overlays…"), which then becomes the
-  extractive summary. LLM summaries (`LLM_PROVIDER=anthropic`) avoid this.
+  extractive summary. Fixed for Google with `text_from: content`; LLM summaries (`LLM_PROVIDER=…`) also avoid it.
 - Single-process, single-instance design: do not run two bots with the same token (Telegram returns a conflict error).
 - Sequential fetching is fine to ~50 sources; beyond that add a thread pool (per-host throttle is already thread-safe).

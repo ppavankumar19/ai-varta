@@ -44,22 +44,31 @@ Full step-by-step (including verification and firewall) is in [`docs/implementat
 | `ainews ingest` | fetch all sources once |
 | `ainews digest [--region cn] [--company OpenAI] [--unposted] [--post]` | print or publish a digest |
 | `ainews check-sources [--all]` | test every feed (run this after editing sources) |
+| `ainews check-llm` | test the LLM provider on one stored story (saves and posts nothing) |
 | `ainews backup` | consistent DB copy in `data/backups/` (also automatic after each daily digest) |
 | `ainews stats` / `ainews prune` | health overview / delete data older than 90 days |
 
 | Telegram | |
 |---|---|
-| `/latest [region] [company]` | top stories now |
-| `/region cn` · `/company OpenAI` · `/region all` | save default filters |
-| `/regions` `/companies` `/sources` `/help` | discovery |
+| `/latest [region] [company]` | top stories now, with 🌍 Region · 🏢 Company · 🔄 Refresh buttons underneath |
+| `/region cn` · `/company OpenAI` · `/region all` | save default filters (`/region` or `/company` alone shows a button picker) |
+| `/start` | greeting with quick-start buttons |
+| plain text (private chat) | with an LLM: any question ("what did Google announce?") → short answer with source links, follow-ups and any language; without: `news` · `OpenAI` · `India` → latest stories. `hi` → greeting |
+| `/help` | how to use (the `/` menu shows only /latest, /region, /company, /help) |
+| `/regions` `/companies` `/sources` | lists (still work; listed under "More" in /help) |
 | `/status` `/ingest` `/publish` | admin only |
 
-## Phase 2 features (all opt-in via `.env`)
+## Phase 2 features: delivery & operations (all opt-in via `.env`)
 - **Breaking alerts:** `BREAKING_THRESHOLD=5.5`, `BREAKING_MAX_PER_DAY=3` – fresh high-scoring stories are posted right after an ingest; they are then left out of the daily digest.
 - **Per-region channels:** `REGION_CHANNELS=cn=@ai_news_cn,in=@ai_news_in` – extra daily digests filtered by region (bot must be admin in each channel). The main digest is unaffected.
 - **Hacker News:** set `enabled: true` on `hn-ai` in `sources.yaml` (type `hn`).
 - **Backups:** automatic after each digest into `data/backups/` (`BACKUP_KEEP=7`).
 - **Docker:** `cp .env.example .env && mkdir -p data logs && sudo chown 10001 data logs && docker compose up -d --build`.
+
+## Phase 2: interactive bot & AI (built 2026-12-12)
+- **Easy to use:** welcome by first name with 3 buttons; `/` menu of 4 (`/latest`, `/region`, `/company`, `/help`); region/company buttons under every `/latest`; plain words work (`news`, `India`, `what can u do`).
+- **Clearer digest:** 🔥 Top stories first, then Launches → Policy → Research → Industry; numbered, linked headlines with source and age. The channel post ends with "Ask @Ai_Vartha_Bot".
+- **AI summaries + chat (optional):** `LLM_PROVIDER=gemini` + `GEMINI_API_KEY` (or `anthropic`, `openai`, `groq`, `ollama`). Questions in a private chat get short answers from the collected stories, with source links, in the user's language. Limits: `CHAT_DAILY_LIMIT_USER=30`, `CHAT_DAILY_LIMIT_TOTAL=300`. Test: `ainews check-llm`. Details: `docs/SETUP_GUIDE.md` §4a–4b.
 
 ## Add a source (no code)
 Append to `config/sources.yaml`:

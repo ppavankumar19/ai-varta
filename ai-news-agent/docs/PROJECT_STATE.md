@@ -1,9 +1,9 @@
 # PROJECT_STATE — AI Varta
 
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-12_
 
 ## Current phase
-**Phase 1 (MVP) — code complete, not deployed.** All MVP components and the Phase 2 opt-in features exist and pass tests. On 2026-12-04 a cleanup + bug-fix pass was done on branch `fix/cleanup-and-bugfixes` (`main` untouched). Telegram setup and server deployment have not started.
+**Phase 2 (interactive bot & AI) — built on the laptop, not deployed.** Phase 1 and the Phase 2 code are complete and tested (137 tests). Telegram is live (bot @Ai_Vartha_Bot, channel @ai_vartha_news, digests posted manually); Gemini is the LLM. All work is on branch `fix/cleanup-and-bugfixes` (`main` untouched). Not done: server deploy (so the 08:00 digest runs by itself), live Telegram check of the 2026-12-12 changes, and committing them.
 
 ## Roadmap
 - [x] **P1** Fetchers (RSS/Atom, HTML, HN), normalization, exact + fuzzy dedupe, tagging and scoring, extractive summaries, SQLite, daily digest, bot commands, retries, failure alerts, systemd unit (initial commit `1a7e58e`)
@@ -11,18 +11,20 @@ _Last updated: 2026-12-04_
 - [x] **Cleanup 2026-12-04** Removed 3× duplicated project copies; fixed 6 bugs; live feed check; 14 regression tests; project docs (this file and its siblings)
 - [x] **Build 2026-12-04** Local venv + console-only `.env`; real database collecting (124 stories, 17 sources); 3 India sources added; Anthropic scraper enabled (headline + readable-date parsing); 37 tests
 - [x] **P0 Setup** Telegram bot @Ai_Vartha_Bot, public channel @ai_vartha_news, `.env` filled; **first digest posted 2026-12-04** (12 stories, 2 messages, publicly visible)
+- [x] **P2 interactive bot & AI (2026-12-12, uncommitted)** interactive bot (welcome by first name, inline buttons for region/company, plain-text replies with chat shorthand, 4-item `/` menu, short help) · clearer digest (Top stories → Launches → Policy → Research → Industry, numbered linked headlines, story age) · switchable LLM provider (`LLM_PROVIDER=gemini|anthropic|openai|groq|ollama`, Gemini active) for summaries · LLM chat grounded in stored stories (source links, per-chat memory, any language, daily limits, keyword fallback) · channel footer pointing readers to the bot. 137 tests; Gemini live-tested (summaries 1.2 s, chat 1–2.4 s). Live Telegram check of the newest changes pending
+- [ ] **P2 later (owner: no more features unless asked)** Guardrail red-team run against real Gemini; `/ban`; daily chat limits saved in the DB; usage numbers in `/status`
 - [ ] **P1 exit** Server deploy; `check-sources` on the server; 3 automatic daily digests in a row with no duplicates
 - [ ] **P2 (data-driven)** After a week of real output: tune weights / keywords / `DEDUPE_THRESHOLD`; ≥80% relevance in a spot check; ≥25 sources; add JP / KR / Middle East / more CN and IN sources
-- [ ] **P3** Embedding clustering, multilingual + translation, weekly roundup, inline buttons / subscriptions, Postgres, dashboard
+- [ ] **P3** Embedding clustering, multilingual sources + translation, weekly roundup, personal subscriptions, paging (More ▸), Postgres, dashboard
 
 ## Next action
-1. **Owner:** decide whether commits keep the `Co-Authored-By` trailer (all branch commits have it and are pushed; removing it means a force-push of the branch).
-2. ~~Run the bot and test commands~~ done 2026-12-04. Next: deploy to a server for 24/7 (`SETUP_GUIDE.md` §3); fix the #Meta/llama.cpp tag and alt-text summaries.
+1. **Owner:** restart the bot and check the Phase 2 changes in Telegram (`/start`, buttons, a question, `/help`); push the branch with `git push --force-with-lease` (history was rewritten to drop the AI trailer).
+2. **Owner:** add the channel description (`SETUP_GUIDE.md` §2.1).
 3. Server deploy (`SETUP_GUIDE.md` §3) and `check-sources` **from the server**: disable whatever still fails.
 4. After ~7 days of digests: review relevance, tune scoring.
 5. Decide later whether to open a PR from the branch into `main` (only when the owner asks).
 
-**Waiting on the owner:** Telegram bot token, channel id, admin user id (put in `ai-news-agent/.env`, never in chat); a server (Ubuntu) with SSH access; preferred `TIMEZONE` and `DIGEST_TIME`; whether to enable Claude summaries (needs `ANTHROPIC_API_KEY`).
+**Waiting on the owner:** a server (Ubuntu) with SSH access. (Done: Telegram token/channel/admin id, `TIMEZONE=Asia/Kolkata`, `DIGEST_TIME=08:00`, Gemini key.)
 
 ## Measured results (2026-12-04, WSL laptop)
 | Check | Result |
@@ -36,6 +38,15 @@ _Last updated: 2026-12-04_
 | Build run (real DB, 21 enabled sources) | `check-sources`: **17 / 21 enabled OK**; ingest **124 new**, 1 duplicate merged; India digest 9 stories from 3 sources |
 | Tests | **37 passed** (8 new: card-style HTML pages, date parsing) |
 
+### Measured results (2026-12-12, Phase 2)
+| Check | Result |
+|---|---|
+| Tests | **137 passed**, ~5 s, no network |
+| `ainews check-llm` (Gemini `gemini-3.5-flash-lite`) | OK, 1.2 s; summary states the news (extractive picked a side detail) |
+| LLM chat, real Gemini on a DB copy (4 questions) | 1.0–2.4 s; correct links; follow-up resolved; off-topic declined; Hindi question answered in Hindi |
+| Guardrail checks (code) | 35 tests pass; model-written phishing URL stripped, HTML escaped, forged buttons rejected, non-admin `/publish` ignored |
+| Automatic 08:00 digest | **Never happened yet**: the bot was never running at 08:00 (laptop) |
+
 ### Source status (2026-12-04)
 | Status | Sources |
 |---|---|
@@ -44,14 +55,67 @@ _Last updated: 2026-12-04_
 
 ## Known issues
 - 4 enabled sources fail from the laptop (above).
-- Tagging: `\bllama\b` matches "llama.cpp" → false #Meta tag (seen 2026-12-04).
 - A story's primary region is its source's region, so global AI news from Indian outlets shows up in the India digest (keyword region tags are added on top). A smarter region rule is a later improvement.
-- Some company feeds use image alt text as the description ("Three angled card overlays…"), which becomes the extractive summary. Claude summaries avoid it.
-- Rule-based tagging still misses nuance; tone (🟢/🔴) is a rough heuristic.
+- Rule-based tagging still misses nuance (e.g. a TCS story tagged #policy from "government health plan data"). Tone is still computed but no longer shown.
 - Breaking alerts with several publishers: a story counts as sent if any one publisher accepts it.
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
 ## Session log
+### 2026-12-12 (channel → bot pointer)
+- Checked: commands posted in the channel are ignored (the library passes only private/group messages to command handlers); subscribers can't post; comments live in a linked group the bot isn't in. So the channel is broadcast-only and questions belong in the bot chat.
+- Channel digest footer now ends with "💬 Questions about this news? Ask @Ai_Vartha_Bot" (bot username from Telegram at startup) instead of "/latest for more"; `/latest` in the bot chat unchanged. `ainews digest --post` from the CLI (no bot running) has no username, so no pointer line. 2 new tests; **137 pass**.
+
+### 2026-12-12 (simpler interface, same features)
+- Owner asked for an easier interface without new features. `/` menu 7 → 4 (latest, region, company, help; /regions, /companies, /sources still work, listed in help). Shorter welcome and help (ordered: just ask → /latest → /region → /company → more). Region buttons show names (🇮🇳 India, not IN). Unknown region/company shows the picker instead of "See /regions". Save confirmations say what changes ("/latest will show India news"). Admin commands only in admins' /help.
+- 3 new tests; **135 tests pass**. The `/` menu updates when the bot restarts.
+
+### 2026-12-12 (LLM chat)
+- Owner asked for more realistic chat. New `chat.py`: plain text in private chats → Gemini with up to 25 recent stories as context, per-chat memory (3 exchanges, RAM), `[id]` citations rendered as links to our stored URLs (model URLs stripped), reply in the user's language, off-topic declined, daily caps 30/user and 300 total. Greetings/thanks/help keep instant keyword replies; LLM off/failure/limit → keyword replies.
+- `Summarizer.complete()` shared by summaries and chat (refactor, no behaviour change).
+- 11 new tests (fake LLM); **132 tests pass**. Live check on a DB copy with real Gemini (4 calls, nothing posted): OpenAI question 1.6 s with 5 correct links; follow-up "which of those…" resolved; Python-script request declined; Hindi question answered in Hindi with Indian stories (2.4 s).
+- Seen: answers sometimes run past "1-4 sentences"; Hindi/Telugu words for regions ("भारत") aren't keyword-matched (the model still found India stories). Live Telegram check pending (restart the bot).
+
+### 2026-12-12 (why Gemini made no visible difference)
+- Owner saw no change after enabling Gemini. Cause: summaries were saved in the DB on first use; 75 stories (incl. the top-ranked ones `/latest` shows) already had saved **extractive** summaries from runs without a key, so Gemini was never asked. Also, a failed LLM call saved the fallback forever.
+- Fix: only LLM summaries are saved (`Summarizer.summarize_ex` → `(text, from_llm)`); extractive is recomputed each time. DB backed up (`data/backups/ainews-20261212-130204.db`), then the 75 saved summaries identical to the extractive version cleared (all 75 were extractive; 0 LLM ones existed).
+- Found while testing: tests read the real `.env`, so with a key set they called the real Gemini API (a few free-tier calls). Added `tests/conftest.py` forcing `LLM_PROVIDER=none`, empty keys, `PUBLISHERS=console`. **121 tests pass** (~5 s, no network).
+
+### 2026-12-12 (LLM provider: Gemini, switchable)
+- Owner chose Gemini for now. `LLM_PROVIDER` now takes `gemini | anthropic | openai | groq | ollama`, one key line per provider; `LLM_MODEL` empty = provider default (`gemini-3.5-flash-lite`, Google's recommendation for new projects, checked in its docs today).
+- Gemini/OpenAI/Groq/Ollama use one OpenAI-compatible call; Claude moved from raw HTTP to the official `anthropic` SDK (added to requirements, 1.17.0 installed) with `effort: low`. Old code had `max_tokens: 150`, which thinking tokens could use up (empty summaries); now 1024 + 400-char cap.
+- New `ainews check-llm` (summarises one stored story, saves/posts nothing). Bad key not retried; 429/5xx retried once.
+- 13 new tests (`tests/test_llm.py`, fake network); **119 tests pass**.
+- `.env` LLM block updated (provider gemini, empty model); owner added the key. **Live `ainews check-llm`: OK, 1.2 s**, `gemini / gemini-3.5-flash-lite`; summary clearly better than extractive (Pixxel story: extractive gave a clean-room sq-ft detail, Gemini gave the actual news). Request with `max_tokens` + `reasoning_effort: low` accepted.
+- Next: restart the bot so digests use it; watch a few days of summaries for tone (it wrote "massive": the prompt may need a no-hype rule).
+
+### 2026-12-12 (clearer digest layout)
+- Rendered the real digest (DB copy, console): the top story (GPT‑6.3 Astra) sat 5th behind three policy explainers because sections had a fixed kind order; ⭐/🔥/🟢/🔴 had no legend and the tone was often wrong.
+- New layout: Top stories (best 3) → Launches & models → Policy → Research → Industry; numbered items, linked bold headline, `flag · source · age · hashtags`; tone/impact emoji removed. Breaking alerts use the same item style.
+- Caught in preview: `.upper()` on an HTML label produced `&AMP;` (invalid for Telegram); labels now written in capitals.
+- 4 new tests; **106 tests pass**. Live look pending (restart, then `/latest`).
+
+### 2026-12-12 (interactive bot, step 3: plain-text messages)
+- Owner found "hi" got no reply (no handler for plain text). Added `understand_text` (keywords, free, no API) + a private-chat `MessageHandler`: greetings → welcome; company/region names ("nvidia in china", "india") → filtered latest; "news" → latest; thanks/help; otherwise a hint + buttons. Regions matched by name so "in"/"us" as words don't become India/USA.
+- 21 new tests; **90 tests pass**. App builds offline with the handler.
+- Live test: "what can u do" fell through to "didn't catch that" (only "you" was matched). Now covers chat shorthand (u/r/ya, wat, hlo/hy/sup, thank u/thnx, "u there?", "what can this bot do"). **103 tests pass.**
+- Live testing needs a restart: the running bot (started 10:12) predates the greeting and this change.
+
+### 2026-12-12 (interactive bot: greeting)
+- `/start` now greets the user by first name (HTML-escaped), says what the bot does and where/when the daily digest is posted, with Latest / By region / By company buttons. `/help` keeps the command list.
+- Bot sets its description + short description at startup (shown before the user taps Start); a failure there only logs a warning.
+- 3 new tests; **69 tests pass**. Live check pending (needs a bot restart).
+
+### 2026-12-12 (interactive bot, step 1: inline buttons)
+- `/latest` results now end with Region / Company / Refresh buttons (picker swaps in place, choice = one-off filter); `/region` and `/company` without an argument show a picker that saves the default. Typed commands unchanged.
+- Callback data validated (`parse_callback`); forged/old data answered with "expired"; Refresh rate-limited.
+- New `tests/test_bot.py` (21 tests, fake Telegram objects). **66 tests pass.** App builds offline with the new `CallbackQueryHandler`.
+- Not yet done: try the buttons live in a private chat with the bot.
+
+### 2026-12-04 (quick fixes)
+- **llama.cpp → #Meta** fixed: `\bllama\b(?![.\-_]cpp)`. Live DB: MedGemma story untagged (score −0.30); the 1 remaining Meta story is genuine.
+- **Image-alt-text summaries** fixed: Google's `<description>` is alt text, the teaser is in `<content>`. Compared both fields on every feed first: switching all feeds to `content` would have made The Verge (photo captions) and AWS ("This post was reviewed…") worse, so it's a per-source option `text_from: content`, used only by google-ai. Live DB: 3 Google stories corrected (backup taken first).
+- 45 tests pass.
+
 ### 2026-12-04 (bot live on laptop)
 - `ainews run` started; `/help` `/latest` `/sources` `/status` `/ingest` `/publish` all work; admin id 7106049104 confirmed. Second digest published via `/publish` (12 stories).
 - **Bug found from `/ingest` output** ("1 duplicates" every poll): a duplicate copy wasn't remembered, so each poll re-counted it (+0.6 score each time; article 43 reached dup_count 4). Fixed with a `dup_urls` table; regression test added (fails before the fix, passes after). Live DB corrected (dup_count 4→1, score 6.9→5.1) after a backup. Bot restarted: `0 duplicates`.

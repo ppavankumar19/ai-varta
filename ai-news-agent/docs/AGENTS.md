@@ -35,7 +35,7 @@ Deeper design notes live in `scope.md` (requirements, sources, success criteria)
   ```
 - Suggested prefixes: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`. Subject line of 72 characters or fewer.
 - Stage cleanly: never `.env`, `.venv/`, `data/*.db`, `data/backups/`, `logs/`.
-- AI attribution trailers (`Co-Authored-By`) in commit messages: ask the owner (see §6).
+- **No AI attribution** in commit messages (no `Co-Authored-By` or similar lines), decided by the owner 2026-12-12.
 
 ## 4. Safety mandates
 - **No secrets in git.** `TELEGRAM_BOT_TOKEN` and `ANTHROPIC_API_KEY` live only in `ai-news-agent/.env` (gitignored, mode 600). Never paste them in chat or logs.
@@ -61,4 +61,8 @@ Deeper design notes live in `scope.md` (requirements, sources, success criteria)
 | 2026-12-04 | All work happens on a separate branch (`fix/cleanup-and-bugfixes`). `main` is not changed. |
 | 2026-12-04 | The owner writes commit messages. Agents may run git commands except commit/push; commit only when asked, with the owner's message. |
 | 2026-12-04 | After every code change, the agent gives the exact `git add` / `commit` / `push` commands. |
-| 2026-12-04 | Open question: keep or drop the `Co-Authored-By` trailer in commits (the first 3 branch commits have it; they're not pushed yet, so they can still be reworded). |
+| 2026-12-12 | Interactive bot, clearer digest, LLM summaries and LLM chat count as **Phase 2** in all docs. |
+| 2026-12-12 | LLM provider: **Gemini** (`LLM_PROVIDER=gemini`) for now; keep it switchable through `.env` (Claude, OpenAI, Groq, Ollama). The key is added by the owner, never through chat. |
+| 2026-12-12 | Keep the bot interface simple: no new features or complexity unless the owner asks; existing uses must keep working. |
+| 2026-12-12 | **No AI attribution in commits.** The `Co-Authored-By` trailer was removed from the earlier branch commits (history rewritten on `fix/cleanup-and-bugfixes` only; `main` untouched; the next push needs `--force-with-lease`). |
+| 2026-12-12 | For the Phase 2 batch the owner asked the agent to write simple, separate commit messages and to commit only (no push). |
