@@ -134,7 +134,7 @@ def _enc(v: str | None) -> str:
     return v or ANY
 
 
-def _rows(buttons: list, per_row: int = 3) -> list[list]:
+def _rows(buttons: list, per_row: int = 2) -> list[list]:  # 2 per row: labels fit on a phone
     return [buttons[i:i + per_row] for i in range(0, len(buttons), per_row)]
 
 
@@ -165,11 +165,11 @@ MAX_PAGES = 5  # "More ▸" stops after 5 pages (40 stories)
 
 def latest_keyboard(region: str | None, company: str | None, next_page: int | None = None) -> InlineKeyboardMarkup:
     r, c = _enc(region), _enc(company)
-    rows = [[
-        InlineKeyboardButton("🌍 Region", callback_data=f"m:r:{r}:{c}"),
-        InlineKeyboardButton("🏢 Company", callback_data=f"m:c:{r}:{c}"),
-        InlineKeyboardButton("🔄 Refresh", callback_data=f"l:{r}:{c}"),
-    ]]
+    rows = [
+        [InlineKeyboardButton("🌍 Region", callback_data=f"m:r:{r}:{c}"),
+         InlineKeyboardButton("🏢 Company", callback_data=f"m:c:{r}:{c}")],
+        [InlineKeyboardButton("🔄 Refresh", callback_data=f"l:{r}:{c}")],
+    ]
     if next_page is not None:
         rows.insert(0, [InlineKeyboardButton("More stories ▸", callback_data=f"n:{next_page}:{r}:{c}")])
     return InlineKeyboardMarkup(rows)
@@ -255,11 +255,11 @@ def parse_filter(args: list[str], saved: tuple) -> tuple:
 # ------------------------------------------------------------------ commands
 def start_keyboard() -> InlineKeyboardMarkup:
     # Reuses the /latest button actions; "By region/company" opens the one-off pickers.
-    return InlineKeyboardMarkup([[
-        InlineKeyboardButton("📰 Latest news", callback_data=f"l:{ANY}:{ANY}"),
-        InlineKeyboardButton("🌍 By region", callback_data=f"m:r:{ANY}:{ANY}"),
-        InlineKeyboardButton("🏢 By company", callback_data=f"m:c:{ANY}:{ANY}"),
-    ]])
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📰 Latest news", callback_data=f"l:{ANY}:{ANY}")],
+        [InlineKeyboardButton("🌍 By region", callback_data=f"m:r:{ANY}:{ANY}"),
+         InlineKeyboardButton("🏢 By company", callback_data=f"m:c:{ANY}:{ANY}")],
+    ])
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

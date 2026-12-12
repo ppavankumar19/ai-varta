@@ -35,13 +35,21 @@ class FakeLLM:
 
 
 # ---------------------------------------------------------------- rendering
-def test_render_turns_ids_into_numbered_links_to_stored_urls():
+def test_render_lists_cited_stories_as_headline_links():
     stories = {7: _art(7, "GPT launch", "https://openai.com/a?x=1&y=2", "OpenAI"), 9: _art(9, "Nvidia chip")}
     out = render_reply("OpenAI shipped a model [7]. Nvidia too [9, 7]. Fake [12345].", stories)
-    assert '<a href="https://openai.com/a?x=1&amp;y=2">[1]</a>' in out
-    assert '<a href="https://e.com/9">[2]</a><a href="https://openai.com/a?x=1&amp;y=2">[1]</a>' in out
-    assert "12345" not in out and "Fake." in out                 # unknown id dropped, no stray gap
-    assert out.count("OpenAI: GPT launch") == 1                   # sources footer, each story once
+    text, _, more = out.partition("\n\n📰 <b>Read more</b>\n")
+    assert text == "OpenAI shipped a model. Nvidia too. Fake."      # no [n] markers, no stray gaps
+    assert "[" not in out and "12345" not in out
+    assert more.splitlines() == [
+        '• <a href="https://openai.com/a?x=1&amp;y=2">GPT launch</a> · <i>OpenAI</i>',   # cited order, once each
+        '• <a href="https://e.com/9">Nvidia chip</a> · <i>Src</i>',
+    ]
+
+
+def test_render_turns_markdown_bullets_into_bullets_and_no_list_without_citations():
+    out = render_reply("Two things:\n- one [1]\n* two", {})
+    assert out == "Two things:\n• one\n• two" and "Read more" not in out
 
 
 def test_render_escapes_html_strips_markdown_and_model_urls():
@@ -68,7 +76,7 @@ def test_answer_sends_rules_stories_and_question():
     assert prompt.startswith("<stories>") and "</stories>" in prompt and prompt.endswith("what's new with nvidia?")
     first_story = prompt.split("\n[", 1)[1]
     assert first_story.split("|")[0].endswith("NVIDIA reports record data centre revenue ")   # matching story first
-    assert '<a href="https://site2.com/story">[1]</a>' in out
+    assert '<a href="https://site2.com/story">' in out and "Read more" in out
 
 
 def test_follow_up_sees_history_and_history_is_capped():
@@ -135,7 +143,7 @@ def test_question_gets_llm_answer():
     upd = _text_update("how is nvidia doing?")
     asyncio.run(on_text(upd, context))
     (reply,) = _sent(upd)
-    assert reply.startswith("Nvidia had a record quarter") and "[1]</a>" in reply
+    assert reply.startswith("Nvidia had a record quarter.") and "Read more" in reply and "[" not in reply
 
 
 def test_plain_greeting_and_help_skip_the_llm():

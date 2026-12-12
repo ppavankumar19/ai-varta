@@ -62,6 +62,9 @@ _Last updated: 2026-12-12_
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
 ## Session log
+### 2026-12-12 (mobile layout, owner feedback)
+- Owner: on mobile, button labels were cut off, and AI answers' `[1]` citation links looked bad. Fix: max 2 buttons per row everywhere; chat answers now plain text (bullets allowed) with a **📰 Read more** list of headline links below (still only our stored URLs). Live Gemini check clean. **189 pass**.
+
 ### 2026-12-12 (Batch E: translation)
 - `/language` (English · हिन्दी · తెలుగు): `/latest`, More and `/subscribe` messages translated per page in one Gemini call, cached per story. Live: Hindi 8/8 good (3.8 s first time, 0.0 s cached). **Telugu first came back as mixed Tamil/Kannada/Bengali/Telugu letters** → added a script check (≥97% of non-Latin letters in the right Unicode block; else English, not cached) and named the script in the prompt → 15/16 clean over two runs, the bad one caught. 7 new tests; **184 pass**.
 - Skipped by owner decision: web dashboard, embeddings dedupe, Postgres.

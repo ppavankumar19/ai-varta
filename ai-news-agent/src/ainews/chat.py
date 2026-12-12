@@ -54,34 +54,29 @@ def _age(published_ts: float, now: float) -> str:
 
 
 def render_reply(raw: str, stories: dict[int, Article]) -> str:
-    """Model text -> Telegram HTML. [id] references become numbered links to OUR stored URLs;
-    unknown ids are dropped; everything else is escaped."""
+    """Model text -> Telegram HTML. The [id] references the model writes are removed from the text
+    (they look like footnotes on a phone); the stories they point to are listed below as headline
+    links to OUR stored URLs. Unknown ids are dropped; everything else is escaped."""
     raw = raw.strip()[:REPLY_CAP]
     raw = re.sub(r"\*\*(.+?)\*\*", r"\1", raw)          # stray markdown
     raw = re.sub(r"(?m)^\s*#+\s*", "", raw)
+    raw = re.sub(r"(?m)^\s*[*-]\s+", "• ", raw)         # markdown bullets -> a real bullet
     raw = re.sub(r"(https?://|www\.)\S+", "", raw)   # only OUR links reach the user (Telegram autolinks URLs)
     order: list[int] = []
-    out, pos = [], 0
     for m in _REF.finditer(raw):
-        out.append(html.escape(raw[pos:m.start()]))
-        links = []
         for aid in (int(x) for x in re.split(r"\s*,\s*", m.group(1))):
-            if aid not in stories:
-                continue
-            if aid not in order:
+            if aid in stories and aid not in order:
                 order.append(aid)
-            url = html.escape(stories[aid].url, quote=True)
-            links.append(f'<a href="{url}">[{order.index(aid) + 1}]</a>')
-        out.append("".join(links))
-        pos = m.end()
-    out.append(html.escape(raw[pos:]))
-    text = re.sub(r"[ \t]+([.,;:!?])", r"\1", "".join(out)).strip()   # gap left by a dropped reference
+    text = _REF.sub("", raw)
+    text = re.sub(r"[ \t]+([.,;:!?])", r"\1", text)            # gap left by a removed reference
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = html.escape(re.sub(r"[ \t]+$", "", text, flags=re.M).strip())
     if order:
-        lines = []
-        for n, aid in enumerate(order[:MAX_SOURCES], 1):
+        lines = ["📰 <b>Read more</b>"]
+        for aid in order[:MAX_SOURCES]:
             a = stories[aid]
             url = html.escape(a.url, quote=True)
-            lines.append(f'<a href="{url}">[{n}]</a> {html.escape(a.source_name)}: {html.escape(a.title[:90])}')
+            lines.append(f'• <a href="{url}">{html.escape(a.title[:100])}</a> · <i>{html.escape(a.source_name)}</i>')
         text += "\n\n" + "\n".join(lines)
     return text
 

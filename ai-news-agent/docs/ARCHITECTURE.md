@@ -55,6 +55,8 @@ The same bot answers on-demand commands such as `/latest cn` or `/latest OpenAI`
 - **More stories ▸** (above the other buttons, only when more exist): the next 8 of the last 72 h, numbered on (9–16…), up to 5 pages. A page is the best of what earlier pages did not show, so stories never repeat.
 - Callback data ≤64 bytes: `l:<region>:<company>`, `n:<page>:<region>:<company>`, `m:<r|c|b>:<region>:<company>`, `p:<r|c>:<value>`, `*` = no filter. It comes back from the client, so it is validated against `REGION_CODES` / `COMPANIES`; anything else gets "This button has expired". Refresh taps share the 3 s per-user cooldown.
 
+- Mobile layout: at most **2 buttons per row** everywhere (3 per row cut labels off on phones).
+
 ### 3.2b Plain-text messages 🚧 (built and unit-tested; not yet tried in Telegram)
 Private chats only (in groups the bot would answer everyone). `understand_text` uses keywords, no LLM:
 company (canonical name or the tagging aliases, e.g. "chatgpt" → OpenAI) and/or region **by name** ("china", "india", "usa"; never the bare words "in", "us", "me") → `/latest` with that filter, saved defaults filling the rest; else greeting → the `/start` welcome; thanks; help; "news"/"latest" → `/latest`; otherwise "didn't catch that" + buttons. Latest replies share the 3 s cooldown. A Claude fallback for unmatched messages is possible later (needs `ANTHROPIC_API_KEY`).
@@ -64,7 +66,7 @@ With an LLM configured (`LLM_PROVIDER`), plain text in private chats goes to `ch
 1. Context: up to 25 stories from the last 72 h (stories already cited in this chat first, then ones matching a company/region named in the message, then the top-ranked), each as `[article id] title | source, region, age` + summary, inside `<stories>` (untrusted data).
 2. Memory: last 3 exchanges per chat, in RAM only (lost on restart).
 3. `Summarizer.complete()` (same providers as summaries; 2,048 max tokens). Rules: answer only from `<stories>`, cite `[id]`, never URLs, short plain text, reply in the user's language, decline off-topic.
-4. `render_reply`: escapes everything, strips markdown and any model-written URLs, turns `[id]` into numbered links to **our stored URLs** (unknown ids dropped), adds a sources list.
+4. `render_reply`: escapes everything, strips markdown and any model-written URLs, removes the `[id]` markers from the text (they looked like footnotes on a phone) and lists the cited stories below under **📰 Read more** as headline links to **our stored URLs** (unknown ids dropped).
 5. Limits: 3 s cooldown, `CHAT_DAILY_LIMIT_USER` (30) and `CHAT_DAILY_LIMIT_TOTAL` (300) per day, in RAM (reset at midnight in `TIMEZONE` and on restart). Over the limit, failure, or no LLM → keyword replies.
 
 ### 3.2f Translation (built, unit-tested, live-tested against Gemini)

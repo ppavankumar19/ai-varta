@@ -70,7 +70,7 @@ Full step-by-step (including verification and firewall) is in [`docs/implementat
 - **Docker:** `cp .env.example .env && mkdir -p data logs && sudo chown 10001 data logs && docker compose up -d --build`.
 
 ## Phase 2: interactive bot & AI (built 2026-12-12)
-- **Easy to use:** welcome by first name with 3 buttons; `/` menu of 6 (`/latest`, `/region`, `/company`, `/subscribe`, `/language`, `/help`); region/company buttons under every `/latest`; plain words work (`news`, `India`, `what can u do`).
+- **Easy to use:** welcome by first name with 3 buttons (max 2 per row, so labels fit on phones); `/` menu of 6 (`/latest`, `/region`, `/company`, `/subscribe`, `/language`, `/help`); region/company buttons under every `/latest`; plain words work (`news`, `India`, `what can u do`).
 - **Clearer digest:** 🔥 Top stories first, then Launches → Policy → Research → Industry; numbered, linked headlines with source and age. The channel post ends with "Ask @Ai_Vartha_Bot".
 - **AI summaries + chat (optional):** `LLM_PROVIDER=gemini` + `GEMINI_API_KEY` (or `anthropic`, `openai`, `groq`, `ollama`). Questions in a private chat get short answers from the collected stories, with source links, in the user's language. Limits: `CHAT_DAILY_LIMIT_USER=30`, `CHAT_DAILY_LIMIT_TOTAL=300`. Test: `ainews check-llm`. Details: `docs/SETUP_GUIDE.md` §4a–4b.
 

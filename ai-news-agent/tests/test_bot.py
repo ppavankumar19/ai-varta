@@ -302,7 +302,15 @@ def test_more_button_data_is_validated():
             parse_callback(bad)
     kb = latest_keyboard(None, None, 1)
     assert kb.inline_keyboard[0][0].callback_data == "n:1:*:*"
-    assert len(latest_keyboard(None, None).inline_keyboard) == 1     # no More button when nothing is left
+    assert len(latest_keyboard(None, None).inline_keyboard) == 2     # no More button when nothing is left
+
+
+def test_no_keyboard_row_has_more_than_two_buttons():
+    # 3 per row cut labels off on phones ("🏢 By comp…").
+    from ainews.bot import pref_company_keyboard, pref_region_keyboard, start_keyboard
+    for kb in (start_keyboard(), latest_keyboard("in", "OpenAI", 1), region_picker(None, None),
+               company_picker(None, None), pref_region_keyboard(), pref_company_keyboard()):
+        assert all(len(row) <= 2 for row in kb.inline_keyboard)
 
 
 def test_more_button_sends_next_page():
