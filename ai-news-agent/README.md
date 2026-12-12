@@ -50,7 +50,7 @@ Full step-by-step (including verification and firewall) is in [`docs/implementat
 
 | Telegram | |
 |---|---|
-| `/latest [region] [company]` | top stories now, with 🌍 Region · 🏢 Company · 🔄 Refresh buttons underneath |
+| `/latest [region] [company]` | top 8 stories now, with **More stories ▸** (next 8, up to 40) and 🌍 Region · 🏢 Company · 🔄 Refresh buttons |
 | `/region cn` · `/company OpenAI` · `/region all` | save default filters (`/region` or `/company` alone shows a button picker) |
 | `/start` | greeting with quick-start buttons |
 | plain text (private chat) | with an LLM: any question ("what did Google announce?") → short answer with source links, follow-ups and any language; without: `news` · `OpenAI` · `India` → latest stories. `hi` → greeting |

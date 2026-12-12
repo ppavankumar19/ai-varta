@@ -37,6 +37,7 @@ class Digest:
     messages: list
     article_ids: list
     message_ids: list = field(default_factory=list)  # article ids carried by each message
+    has_more: bool = False                            # another page exists (the More ▸ button)
 
 
 def rank_articles(articles: list[Article], now_ts: float, half_life_h: float = 48.0) -> None:
@@ -166,12 +167,19 @@ class Pipeline:
         limit: int | None = None,
         lookback_hours: int | None = None,
         for_channel: bool = False,
+        page: int = 0,
     ) -> Digest:
         now = time.time()
         since = now - (lookback_hours or self.settings.lookback_hours) * 3600
         rows = self.db.candidates(since, region=region, company=company, unposted_only=unposted_only)
         rank_articles(rows, now)
-        chosen = select_diverse(rows, limit or self.settings.digest_size, self.settings.per_source_cap)
+        n = limit or self.settings.digest_size
+        # Page k = the best of what pages 0..k-1 did not show, so pages never repeat a story.
+        pool, chosen = rows, []
+        for _ in range(page + 1):
+            chosen = select_diverse(pool, n, self.settings.per_source_cap)
+            shown = {a.id for a in chosen}
+            pool = [a for a in pool if a.id not in shown]
         for a in chosen:
             if not a.summary:
                 a.summary, from_llm = self.summarizer.summarize_ex(a)
@@ -179,11 +187,13 @@ class Pipeline:
                     self.db.set_summary(a.id, a.summary)
         local_now = datetime.now(ZoneInfo(self.settings.timezone))
         parts = build_digest_parts(chosen, now=local_now, region=region, company=company,
-                                   bot_username=self.bot_username if for_channel else None)
+                                   bot_username=self.bot_username if for_channel else None,
+                                   start=page * n + 1)
         return Digest(
             messages=[text for text, _ in parts],
             article_ids=[a.id for a in chosen],
             message_ids=[ids for _, ids in parts],
+            has_more=bool(pool) and bool(chosen),
         )
 
 

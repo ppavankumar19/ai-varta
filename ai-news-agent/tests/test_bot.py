@@ -275,3 +275,42 @@ def test_late_message_gets_one_apology_per_chat(monkeypatch):
 
 def test_description_mentions_offline_and_fits():
     assert "offline" in BOT_DESCRIPTION and len(BOT_DESCRIPTION) <= 512
+
+
+# ---------------------------------------------------------------- More ▸ paging (Batch D)
+import dataclasses  # noqa: E402
+
+
+def test_pages_never_repeat_and_numbering_continues():
+    p = _big_pipeline(12)
+    p.run_ingest()
+    one = p.prepare_digest(limit=5, lookback_hours=72 * 365)
+    two = p.prepare_digest(limit=5, lookback_hours=72 * 365, page=1)
+    three = p.prepare_digest(limit=5, lookback_hours=72 * 365, page=2)
+    assert [len(d.article_ids) for d in (one, two, three)] == [5, 5, 2]
+    assert not set(one.article_ids) & set(two.article_ids) and not set(two.article_ids) & set(three.article_ids)
+    assert one.has_more and two.has_more and not three.has_more
+    text2 = "\n".join(two.messages)
+    assert "More stories</b> (6–10)" in text2 and "TOP STORIES" not in text2 and "6." in text2
+
+
+def test_more_button_data_is_validated():
+    assert parse_callback("n:1:*:*") == ("more", 1, None, None)
+    assert parse_callback("n:2:in:OpenAI") == ("more", 2, "in", "OpenAI")
+    for bad in ("n:0:*:*", "n:5:*:*", "n:x:*:*", "n:1:zz:*"):
+        with pytest.raises(ValueError):
+            parse_callback(bad)
+    kb = latest_keyboard(None, None, 1)
+    assert kb.inline_keyboard[0][0].callback_data == "n:1:*:*"
+    assert len(latest_keyboard(None, None).inline_keyboard) == 1     # no More button when nothing is left
+
+
+def test_more_button_sends_next_page():
+    p = _big_pipeline(12)
+    p.run_ingest()
+    p.settings = dataclasses.replace(p.settings, lookback_hours=72 * 365)
+    context = _context(p)
+    upd = _update("n:1:*:*")
+    asyncio.run(on_button(upd, context))
+    sent = [c.args[0] for c in upd.effective_message.reply_text.await_args_list]
+    assert sent, "next page was sent"

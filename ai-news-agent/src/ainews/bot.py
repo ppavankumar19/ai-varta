@@ -115,6 +115,7 @@ async def _reply(update: Update, text: str, markup: InlineKeyboardMarkup | None 
 # ------------------------------------------------------------------ inline buttons
 # Callback data (Telegram limit: 64 bytes), "*" = no filter:
 #   l:<region>:<company>     show /latest with this filter (one-off, not saved)
+#   n:<page>:<region>:<company>  the next page of that /latest (More stories ▸), page 1..MAX_PAGES-1
 #   m:<r|c|b>:<region>:<company>  swap the buttons under a /latest result: region picker, company picker, back
 #   p:<r|c>:<value>          save a default region / company (the /region and /company pickers)
 # Button data comes back from the client, so it is validated like typed input.
@@ -153,13 +154,19 @@ def company_saved_text(value: str | None) -> str:
     return f"Saved: <b>{name}</b>. /latest will show {name} news.\nSend /company to change it."
 
 
-def latest_keyboard(region: str | None, company: str | None) -> InlineKeyboardMarkup:
+MAX_PAGES = 5  # "More ▸" stops after 5 pages (40 stories)
+
+
+def latest_keyboard(region: str | None, company: str | None, next_page: int | None = None) -> InlineKeyboardMarkup:
     r, c = _enc(region), _enc(company)
-    return InlineKeyboardMarkup([[
+    rows = [[
         InlineKeyboardButton("🌍 Region", callback_data=f"m:r:{r}:{c}"),
         InlineKeyboardButton("🏢 Company", callback_data=f"m:c:{r}:{c}"),
         InlineKeyboardButton("🔄 Refresh", callback_data=f"l:{r}:{c}"),
-    ]])
+    ]]
+    if next_page is not None:
+        rows.insert(0, [InlineKeyboardButton("More stories ▸", callback_data=f"n:{next_page}:{r}:{c}")])
+    return InlineKeyboardMarkup(rows)
 
 
 def region_picker(region: str | None, company: str | None) -> InlineKeyboardMarkup:
@@ -213,6 +220,8 @@ def parse_callback(data: str | None) -> tuple:
     parts = (data or "").split(":")
     if len(parts) == 3 and parts[0] == "l":
         return ("latest", _check_region(parts[1]), _check_company(parts[2]))
+    if len(parts) == 4 and parts[0] == "n" and parts[1].isdigit() and 1 <= int(parts[1]) < MAX_PAGES:
+        return ("more", int(parts[1]), _check_region(parts[2]), _check_company(parts[3]))
     if len(parts) == 4 and parts[0] == "m" and parts[1] in ("r", "c", "b"):
         return ("menu", parts[1], _check_region(parts[2]), _check_company(parts[3]))
     if len(parts) == 3 and parts[0] == "p" and parts[1] == "r":
@@ -268,14 +277,17 @@ async def cmd_latest(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     await _send_latest(update, c, region, company)
 
 
-async def _send_latest(update: Update, c: AppContext, region: str | None, company: str | None) -> None:
+async def _send_latest(update: Update, c: AppContext, region: str | None, company: str | None,
+                       page: int = 0) -> None:
     d = await asyncio.to_thread(
-        c.pipeline.prepare_digest, region=region, company=company, limit=8, lookback_hours=72
+        c.pipeline.prepare_digest, region=region, company=company, limit=8, lookback_hours=72, page=page
     )
-    keyboard = latest_keyboard(region, company)
+    more = page + 1 if d.has_more and page + 1 < MAX_PAGES else None
+    keyboard = latest_keyboard(region, company, more)
     if not d.messages:
-        await _reply(update, "Nothing matching yet. Pick another filter below, or check back after the next fetch.",
-                     keyboard)
+        text = ("That's everything from the last 3 days. 🙂" if page else
+                "Nothing matching yet. Pick another filter below, or check back after the next fetch.")
+        await _reply(update, text, keyboard)
         return
     for i, m in enumerate(d.messages):
         await _reply(update, m, keyboard if i == len(d.messages) - 1 else None)
@@ -464,6 +476,17 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         await q.answer()
         await _send_latest(update, c, action[1], action[2])
+
+    elif action[0] == "more":
+        if _limited(c, update):
+            await q.answer("One moment…")
+            return
+        await q.answer()
+        try:  # the old More button goes away, so the chat doesn't fill with stale ones
+            await q.edit_message_reply_markup(reply_markup=latest_keyboard(action[2], action[3]))
+        except BadRequest:
+            pass
+        await _send_latest(update, c, action[2], action[3], page=action[1])
 
     elif action[0] == "menu":
         _, which, region, company = action

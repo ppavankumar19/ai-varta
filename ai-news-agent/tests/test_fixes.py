@@ -351,7 +351,7 @@ def test_channel_digest_footer_points_to_bot_private_reply_does_not():
     channel = build_digest_parts(arts, now=now, bot_username="Ai_Vartha_Bot")[-1][0]
     private = build_digest_parts(arts, now=now)[-1][0]
     assert "Ask @Ai_Vartha_Bot" in channel and "/latest" not in channel
-    assert "/latest for more" in private and "Ask @" not in private
+    assert "tap a headline" in private and "Ask @" not in private
 
 
 def test_publish_daily_uses_channel_footer():

@@ -116,11 +116,13 @@ def build_digest_parts(
     region: str | None = None,
     company: str | None = None,
     bot_username: str | None = None,
+    start: int = 1,
 ) -> list[tuple[str, list]]:
     """Digest as a list of (message_html, [article ids in that message]).
     `bot_username` set = the channel version: the footer points readers to the bot (commands
     don't work in a channel); unset = a reply inside the bot chat (`/latest for more`).
-    `articles` must be best-first (pipeline.select_diverse returns them that way)."""
+    `articles` must be best-first (pipeline.select_diverse returns them that way).
+    `start` > 1 = a "More" page: numbering continues and there is no Top stories block."""
     if not articles:
         return []
     now_ts = now.timestamp()
@@ -128,17 +130,20 @@ def build_digest_parts(
         f"{FLAGS.get(region, '')} {region.upper()}".strip() if region else "",
         html.escape(company) if company else "",
     ] if x)
-    header = (f"🤖 <b>AI Varta · AI News Digest</b>\n"
-              f"📅 {now:%A, %d %b %Y} · {len(articles)} {'story' if len(articles) == 1 else 'stories'}"
-              + (f"\n🔎 Filter: {filt}" if filt else ""))
+    if start > 1:
+        header = f"➕ <b>More stories</b> ({start}–{start + len(articles) - 1})"
+    else:
+        header = (f"🤖 <b>AI Varta · AI News Digest</b>\n"
+                  f"📅 {now:%A, %d %b %Y} · {len(articles)} {'story' if len(articles) == 1 else 'stories'}")
+    header += f"\n🔎 Filter: {filt}" if filt else ""
     blocks: list[tuple[str, list]] = [(header, [])]
 
-    top = articles[:TOP_N] if len(articles) >= TOP_MIN_TOTAL else []
+    top = articles[:TOP_N] if len(articles) >= TOP_MIN_TOTAL and start == 1 else []
     groups = [("top", "🔥 TOP STORIES", top)]
     rest = articles[len(top):]
     groups += [(key, label, [a for a in rest if section_of(a) == key]) for key, label in SECTIONS]
 
-    number = 0
+    number = start - 1
     for _, label, items in groups:
         for i, a in enumerate(items):
             number += 1
@@ -151,7 +156,7 @@ def build_digest_parts(
     if bot_username:
         footer += f"</i>\n💬 Questions about this news? Ask @{html.escape(bot_username)}"
     else:
-        footer += " · /latest for more</i>"
+        footer += "</i>"
     blocks.append((footer, []))
     return split_parts(blocks)
 

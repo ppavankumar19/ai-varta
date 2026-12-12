@@ -52,7 +52,8 @@ The same bot answers on-demand commands such as `/latest cn` or `/latest OpenAI`
 - `/latest` → the last message carries **🌍 Region · 🏢 Company · 🔄 Refresh**. Region/Company swap the buttons in place for a picker (with « Back); a choice sends a new `/latest` with that filter, one-off (not saved).
 - `/start` → a greeting by first name (what the bot does, digest channel + time if the channel is public) with **📰 Latest news · 🌍 By region · 🏢 By company** buttons; `/help` shows the command list. At startup the bot also sets its Telegram description (the text on the empty chat screen before Start).
 - `/region` / `/company` with no argument → a picker; a tap saves the default in `prefs` (same as typing `/region cn`).
-- Callback data ≤64 bytes: `l:<region>:<company>`, `m:<r|c|b>:<region>:<company>`, `p:<r|c>:<value>`, `*` = no filter. It comes back from the client, so it is validated against `REGION_CODES` / `COMPANIES`; anything else gets "This button has expired". Refresh taps share the 3 s per-user cooldown.
+- **More stories ▸** (above the other buttons, only when more exist): the next 8 of the last 72 h, numbered on (9–16…), up to 5 pages. A page is the best of what earlier pages did not show, so stories never repeat.
+- Callback data ≤64 bytes: `l:<region>:<company>`, `n:<page>:<region>:<company>`, `m:<r|c|b>:<region>:<company>`, `p:<r|c>:<value>`, `*` = no filter. It comes back from the client, so it is validated against `REGION_CODES` / `COMPANIES`; anything else gets "This button has expired". Refresh taps share the 3 s per-user cooldown.
 
 ### 3.2b Plain-text messages 🚧 (built and unit-tested; not yet tried in Telegram)
 Private chats only (in groups the bot would answer everyone). `understand_text` uses keywords, no LLM:
