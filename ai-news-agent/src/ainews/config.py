@@ -57,6 +57,8 @@ class Settings:
     breaking_max_per_day: int
     region_channels: dict
     backup_keep: int
+    chat_daily_limit_user: int = 30    # LLM chat answers per user per day
+    chat_daily_limit_total: int = 300  # LLM chat answers per day, all users
 
 
 def _parse_pairs(raw: str) -> dict:
@@ -108,6 +110,8 @@ def load_settings() -> Settings:
         breaking_max_per_day=int(_get("BREAKING_MAX_PER_DAY", "3")),
         region_channels=_parse_pairs(_get("REGION_CHANNELS")),
         backup_keep=int(_get("BACKUP_KEEP", "7")),
+        chat_daily_limit_user=int(_get("CHAT_DAILY_LIMIT_USER", "30")),
+        chat_daily_limit_total=int(_get("CHAT_DAILY_LIMIT_TOTAL", "300")),
     )
 
 
