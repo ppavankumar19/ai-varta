@@ -314,3 +314,8 @@ def test_more_button_sends_next_page():
     asyncio.run(on_button(upd, context))
     sent = [c.args[0] for c in upd.effective_message.reply_text.await_args_list]
     assert sent, "next page was sent"
+
+
+def test_about_line_mentions_offline_and_fits():
+    from ainews.bot import BOT_SHORT_DESCRIPTION
+    assert "offline" in BOT_SHORT_DESCRIPTION and len(BOT_SHORT_DESCRIPTION) <= 120

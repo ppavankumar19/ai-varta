@@ -55,7 +55,8 @@ BOT_DESCRIPTION = (
     "⏳ If I don't reply, I'm briefly offline for maintenance. Your message is kept, and I'll answer "
     "as soon as I'm back."
 )
-BOT_SHORT_DESCRIPTION = "Daily AI news digest from labs, outlets and governments worldwide."
+# The "About" line on the bot's profile (max 120 characters); people who already chat with the bot see this one.
+BOT_SHORT_DESCRIPTION = "Daily AI news digest. If I don't reply, I'm briefly offline and will answer when I'm back."
 
 
 def greeting(first_name: str | None, s: Settings) -> str:
