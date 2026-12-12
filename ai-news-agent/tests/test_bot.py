@@ -332,3 +332,9 @@ def test_old_button_tap_after_restart_still_gets_stories():
         "Query is too old and response timeout expired or query id is invalid"))
     asyncio.run(on_button(upd, context))                     # no exception
     assert upd.effective_message.reply_text.await_args_list    # the stories were still sent
+
+
+def test_menu_lists_language():
+    import inspect
+    from ainews.bot import _post_init
+    assert 'BotCommand("language"' in inspect.getsource(_post_init)

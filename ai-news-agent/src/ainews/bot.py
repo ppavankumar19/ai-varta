@@ -846,6 +846,7 @@ async def _post_init(app: Application) -> None:
             BotCommand("region", "🌍 Always show one region"),
             BotCommand("company", "🏢 Always follow one company"),
             BotCommand("subscribe", "🔔 Top stories here every morning"),
+            BotCommand("language", "🌐 News in English, हिन्दी or తెలుగు"),
             BotCommand("help", "❓ How to use"),
         ]
     )
