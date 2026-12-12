@@ -140,7 +140,9 @@ After each ingest, unposted stories from the last 6 h with `score ≥ threshold`
 | `docs/` | Project docs: this file, `AGENTS.md`, `SETUP_GUIDE.md`, `PROJECT_STATE.md`, `LEARNING_LOG.md`, `scope.md`, `implementation.md` |
 
 ## 7. Planned 📐
+Built on 2026-12-12 and removed from this list: weekly roundup, personal subscriptions, paging (More ▸), translation of digests (Hindi, Telugu). Still planned, only if readers ask (order in `PROJECT_STATE.md` → Future scope):
 - LLM-based tagging and ranking (if a week of real output scores below 80% relevance)
 - Embedding-based story clustering instead of fuzzy titles
-- Non-English sources (translation of incoming titles)
-- Weekly roundup, personal subscriptions, paging (More ▸), Postgres, a small web dashboard
+- Non-English sources (translating incoming titles with the existing `translate.py`)
+- More languages, topic subscriptions
+- Postgres and a small web archive (would add a web server and an open port)

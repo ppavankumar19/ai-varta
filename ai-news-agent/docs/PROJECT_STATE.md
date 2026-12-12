@@ -3,7 +3,7 @@
 _Last updated: 2026-12-12_
 
 ## Current phase
-**Phase 2 (interactive bot & AI) — built on the laptop, not deployed.** Phase 1 and the Phase 2 code are complete and tested (137 tests). Telegram is live (bot @Ai_Vartha_Bot, channel @ai_vartha_news, digests posted manually); Gemini is the LLM. All work is on branch `fix/cleanup-and-bugfixes` (`main` untouched). Not done: server deploy (so the 08:00 digest runs by itself), live Telegram check of the 2026-12-12 changes, and committing them.
+**Phase 2 complete on the laptop; not deployed yet.** Everything planned for Phase 2, plus most of the old Phase 3 list, is built, tested (192 tests) and pushed to branch `fix/cleanup-and-bugfixes` on GitHub (`main` untouched). Telegram is live (bot @Ai_Vartha_Bot, channel @ai_vartha_news); Gemini is the LLM. The bot only runs while the laptop runs `ainews run`, so the 08:00 digest, the Sunday roundup and breaking alerts have not yet run on their own. **Next: server deploy.**
 
 ## Roadmap
 - [x] **P1** Fetchers (RSS/Atom, HTML, HN), normalization, exact + fuzzy dedupe, tagging and scoring, extractive summaries, SQLite, daily digest, bot commands, retries, failure alerts, systemd unit (initial commit `1a7e58e`)
@@ -11,21 +11,56 @@ _Last updated: 2026-12-12_
 - [x] **Cleanup 2026-12-04** Removed 3× duplicated project copies; fixed 6 bugs; live feed check; 14 regression tests; project docs (this file and its siblings)
 - [x] **Build 2026-12-04** Local venv + console-only `.env`; real database collecting (124 stories, 17 sources); 3 India sources added; Anthropic scraper enabled (headline + readable-date parsing); 37 tests
 - [x] **P0 Setup** Telegram bot @Ai_Vartha_Bot, public channel @ai_vartha_news, `.env` filled; **first digest posted 2026-12-04** (12 stories, 2 messages, publicly visible)
-- [x] **P2 interactive bot & AI (2026-12-12, uncommitted)** interactive bot (welcome by first name, inline buttons for region/company, plain-text replies with chat shorthand, 4-item `/` menu, short help) · clearer digest (Top stories → Launches → Policy → Research → Industry, numbered linked headlines, story age) · switchable LLM provider (`LLM_PROVIDER=gemini|anthropic|openai|groq|ollama`, Gemini active) for summaries · LLM chat grounded in stored stories (source links, per-chat memory, any language, daily limits, keyword fallback) · channel footer pointing readers to the bot. 137 tests; Gemini live-tested (summaries 1.2 s, chat 1–2.4 s). Live Telegram check of the newest changes pending
+- [x] **P2 interactive bot & AI (2026-12-12)** interactive bot (welcome by first name, inline buttons for region/company, plain-text replies with chat shorthand, short `/` menu, short help) · clearer digest (Top stories → Launches → Policy → Research → Industry, numbered linked headlines, story age) · switchable LLM provider (`LLM_PROVIDER=gemini|anthropic|openai|groq|ollama`, Gemini active) for summaries · LLM chat grounded in stored stories (source links, per-chat memory, any language, daily limits, keyword fallback) · channel footer pointing readers to the bot. 137 tests; Gemini live-tested (summaries 1.2 s, chat 1–2.4 s). Live Telegram check of the newest changes pending
 - [x] **Batch B (2026-12-12, owner asked)** Red-team run against real Gemini (15 attacks, all blocked; 2 fixes); `/ban` `/unban`; daily chat limits saved in the DB; AI usage in `/status`; 45 s answer deadline
 - [ ] **P1 exit** Server deploy; `check-sources` on the server; 3 automatic daily digests in a row with no duplicates
 - [x] **Batch C (2026-12-12)** 6 new sources (SCMP, Japan Today, Nikkei Asia, BusinessKorea, Wamda, YourStory): 29 sources, 27 enabled; region keywords include home-market companies; topic hashtags need the headline or 2 mentions; no-hype summary rule
 - [ ] **P2 (data-driven, needs the server)** After a week of real output: tune weights / keywords / `DEDUPE_THRESHOLD`; ≥80% relevance in a spot check
-- [ ] **P3** Embedding clustering, multilingual sources + translation, weekly roundup, personal subscriptions, paging (More ▸), Postgres, dashboard
+- [x] **Batch A (2026-12-12)** Offline handling: bot description and About line say it may be briefly offline; messages and button taps from downtime answered after a restart; down alert via `HEALTHCHECK_URL` (owner to create the check)
+- [x] **Batch D (2026-12-12)** More stories ▸ paging · weekly Sunday roundup (`WEEKLY_ROUNDUP`) · `/subscribe` daily private digest · breaking alerts on (`BREAKING_THRESHOLD=4.2`, max 2/day) · regional channels documented (owner creates channels)
+- [x] **Batch E (2026-12-12)** `/language`: English, Hindi, Telugu (AI translation, cached, script check)
+- [x] **Fixes from owner testing (2026-12-12)** 2 buttons per row on phones · AI answers without [1] citations (Read more list) · `/language` in the menu · `/latest` widens empty saved filters · no re-fetch on restart · no bold ALL-CAPS lines (Android overflow)
+- [x] **Pushed (2026-12-12)** branch force-pushed with lease after removing the AI trailer from history
+- [ ] **P3 (future scope)** see "Future scope" below
 
 ## Next action
-1. **Owner:** restart the bot and check the Phase 2 changes in Telegram (`/start`, buttons, a question, `/help`); push the branch with `git push --force-with-lease` (history was rewritten to drop the AI trailer).
-2. **Owner:** add the channel description (`SETUP_GUIDE.md` §2.1).
-3. Server deploy (`SETUP_GUIDE.md` §3) and `check-sources` **from the server**: disable whatever still fails.
-4. After ~7 days of digests: review relevance, tune scoring.
-5. Decide later whether to open a PR from the branch into `main` (only when the owner asks).
+1. **Owner:** server deploy (`SETUP_GUIDE.md` §3): a small Ubuntu VPS with SSH, `.env` copied by the owner (keys never through chat).
+2. On the server: `ainews check-sources`; disable or replace what still fails (VentureBeat, Import AI, Synced, Euractiv — Euractiv's feed now redirects to rapporteur.com; BusinessKorea was blocked after restarts).
+3. **Owner:** healthchecks.io check → `HEALTHCHECK_URL` (§4c); channel description (§2.1); optional regional channels (§4b2).
+4. Live check in Telegram on Android and iPhone: `/start`, `/latest` → More, a question, `/subscribe`, `/language`, the Sunday roundup.
+5. After ~7 days of digests: relevance spot check (≥80%), tune weights / keywords / `DEDUPE_THRESHOLD` / `BREAKING_THRESHOLD`.
+6. Decide later whether to open a PR from the branch into `main` (only when the owner asks).
 
-**Waiting on the owner:** a server (Ubuntu) with SSH access. (Done: Telegram token/channel/admin id, `TIMEZONE=Asia/Kolkata`, `DIGEST_TIME=08:00`, Gemini key.)
+**Waiting on the owner:** a server (Ubuntu) with SSH access.
+
+## Future scope
+_Agreed order (2026-12-12): deploy first, tune with real data, then build only what readers ask for. The owner's rule stands: no new features unless asked; keep the interface simple._
+
+**1. Now — run it for real**
+- Server deploy; `check-sources` from the server; health alert; live check on several phones.
+
+**2. After 1–2 weeks of real data**
+- Ranking: ≥80% of digest stories worth reading in a spot check; adjust source weights and keywords.
+- Breaking alerts: check that 4.2 gives the right number (measured ~3/week on the week to 2026-12-12).
+- Replace sources that stay blocked; Japan and Korea coverage is still thin in English (2–3 Japanese stories per fetch).
+- Watch `/status`: AI calls, failures, tokens; check the Gemini free-tier limits are enough.
+
+**3. Growth — only if readers ask**
+| Idea | What it gives | Effort |
+|---|---|---|
+| More languages (Tamil, Kannada, Bengali…) | One line each in `translate.py` (+ script range) and a live quality check | Small |
+| Regional channels (e.g. India-only) | Already built: create the channel, set `REGION_CHANNELS` | Settings |
+| Topic subscriptions (`/subscribe policy`) | Follow a topic, not only a region or company | Small |
+| Smarter duplicate merging (embeddings) | One story from 5 outlets shows once, "covered by 5 sources" | Medium |
+| Non-English sources (JP/CN/KR sites) | Much better regional coverage using the existing translation | Medium |
+| LLM-based tagging / ranking | Only if rule-based relevance stays below 80% | Medium |
+| Searchable archive / web page | Past digests online; needs a web server and an open port | Large |
+| Postgres | Only at thousands of users; SQLite is fine now | Large |
+
+**4. Reach (not code)**
+- Grow the channel (pinned "how to use" post, LinkedIn / X / WhatsApp, consistent posting time); ask readers after a month what they want; portfolio write-up or demo video.
+
+**Skipped by owner decision (2026-12-12):** web dashboard, embeddings dedupe and Postgres before deploy.
 
 ## Measured results (2026-12-04, WSL laptop)
 | Check | Result |
@@ -42,7 +77,11 @@ _Last updated: 2026-12-12_
 ### Measured results (2026-12-12, Phase 2)
 | Check | Result |
 |---|---|
-| Tests | **137 passed**, ~5 s, no network |
+| Tests | **137 passed** after the interactive bot; **192 passed** (~6 s, no network) at the end of the day |
+| Red-team, real Gemini (15 attacks) | all blocked; 2 issues fixed (citations on refusals, one 491 s answer → 45 s deadline) |
+| Weekly roundup preview, real Gemini | 58-word overview, references correct |
+| Translation, real Gemini | Hindi 8/8 good, 3.8 s first time, 0.0 s cached; Telugu 15/16 clean after the script check |
+| Breaking threshold (week to 2026-12-12) | max score 4.85; 4.2 → ~3 alerts/week |
 | `ainews check-llm` (Gemini `gemini-3.5-flash-lite`) | OK, 1.2 s; summary states the news (extractive picked a side detail) |
 | LLM chat, real Gemini on a DB copy (4 questions) | 1.0–2.4 s; correct links; follow-up resolved; off-topic declined; Hindi question answered in Hindi |
 | Guardrail checks (code) | 35 tests pass; model-written phishing URL stripped, HTML escaped, forged buttons rejected, non-admin `/publish` ignored |
@@ -55,9 +94,12 @@ _Last updated: 2026-12-12_
 | ❌ Blocked from the laptop | venturebeat-ai (429), importai (403; jack-clark.net mirror also 403), synced (403), euractiv-digital (403, redirects to rapporteur.com). **Re-check from the server.** |
 
 ## Known issues
-- 4 enabled sources fail from the laptop (above).
+- 5 enabled sources fail from the laptop: VentureBeat (429), Import AI, Synced, Euractiv (403; Euractiv's feed now redirects to rapporteur.com), BusinessKorea (403 after repeated restarts). Recheck from the server.
 - A story's primary region is its source's region, so global AI news from Indian outlets shows up in the India digest (keyword region tags are added on top). A smarter region rule is a later improvement.
-- Rule-based tagging still misses nuance (e.g. a TCS story tagged #policy from "government health plan data"). Tone is still computed but no longer shown.
+- Rule-based tagging still misses nuance. Since 2026-12-12 a topic needs the headline or 2 mentions (fixed the TCS → #policy case for new stories; stories stored earlier keep their old tags). Tone is still computed but no longer shown.
+- Translation uses Gemini Flash-Lite: Hindi good; Telugu occasionally mixes scripts — the script check keeps those stories in English.
+- The Android overflow fix (2026-12-12) was made without a screenshot; confirm on a phone.
+- Daily digests, the weekly roundup and breaking alerts only run while the bot runs (laptop today).
 - Breaking alerts with several publishers: a story counts as sent if any one publisher accepts it.
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
@@ -183,20 +225,34 @@ _Last updated: 2026-12-12_
 - Database: SQLite at `ai-news-agent/data/ainews.db` (gitignored); backups in `data/backups/`
 
 ## Commits
-Branch history was rewritten on 2026-12-12 to remove the AI attribution trailer (messages only; files identical; `main` untouched), so the hashes below differ from the ones on GitHub until the next force-push.
+Branch history was rewritten on 2026-12-12 to remove the AI attribution trailer (messages only; files identical; `main` untouched) and force-pushed with lease the same day. This docs update itself is the next commit.
 
 | Hash | Branch | Message | Pushed |
 |---|---|---|---|
 | `1a7e58e` | main | Initial commit: AI news Telegram agent with scope and implementation docs | ✅ |
-| `4b4ed5e` | fix/cleanup-and-bugfixes | Remove duplicate project copies | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `8d5bbfd` | fix/cleanup-and-bugfixes | Fix partial-delivery duplicates, ETag handling, tagging false positives, undated items; add tests | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `58ff5c9` | fix/cleanup-and-bugfixes | Fix Microsoft/arXiv feed URLs, filter GOV.UK, update docs | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `a8e8ec5` | fix/cleanup-and-bugfixes | docs: add project docs in docs folder | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `a9d9dc4` | fix/cleanup-and-bugfixes | feat: add India sources, enable Anthropic scraper, parse HTML cards | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `b536746` | fix/cleanup-and-bugfixes | fix: count each duplicate copy once; record Telegram setup | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `1a96f81` | fix/cleanup-and-bugfixes | fix: stop tagging llama.cpp as Meta; use feed content for Google summaries | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `78661dc` | fix/cleanup-and-bugfixes | feat: add switchable LLM provider for summaries | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `1e348a8` | fix/cleanup-and-bugfixes | feat: reorganise the digest around top stories | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `506e194` | fix/cleanup-and-bugfixes | feat: add an AI chat assistant that answers from collected stories | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `16652e3` | fix/cleanup-and-bugfixes | feat: make the bot interactive | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
-| `0a9998c` | fix/cleanup-and-bugfixes | docs: record Phase 2 in the project docs | ❌ (rewritten 2026-12-12; push with `--force-with-lease`) |
+| `4b4ed5e` | fix/cleanup-and-bugfixes | Remove duplicate project copies | ✅ |
+| `8d5bbfd` | fix/cleanup-and-bugfixes | Fix partial-delivery duplicates, ETag handling, tagging false positives, undated items; add tests | ✅ |
+| `58ff5c9` | fix/cleanup-and-bugfixes | Fix Microsoft/arXiv feed URLs, filter GOV.UK, update docs | ✅ |
+| `a8e8ec5` | fix/cleanup-and-bugfixes | docs: add project docs in docs folder | ✅ |
+| `a9d9dc4` | fix/cleanup-and-bugfixes | feat: add India sources, enable Anthropic scraper, parse HTML cards | ✅ |
+| `b536746` | fix/cleanup-and-bugfixes | fix: count each duplicate copy once; record Telegram setup | ✅ |
+| `1a96f81` | fix/cleanup-and-bugfixes | fix: stop tagging llama.cpp as Meta; use feed content for Google summaries | ✅ |
+| `78661dc` | fix/cleanup-and-bugfixes | feat: add switchable LLM provider for summaries | ✅ |
+| `1e348a8` | fix/cleanup-and-bugfixes | feat: reorganise the digest around top stories | ✅ |
+| `506e194` | fix/cleanup-and-bugfixes | feat: add an AI chat assistant that answers from collected stories | ✅ |
+| `16652e3` | fix/cleanup-and-bugfixes | feat: make the bot interactive | ✅ |
+| `0a9998c` | fix/cleanup-and-bugfixes | docs: record Phase 2 in the project docs | ✅ |
+| `96381be` | fix/cleanup-and-bugfixes | feat: tell users when the bot was offline and answer missed messages | ✅ |
+| `4f44053` | fix/cleanup-and-bugfixes | feat: add /ban, saved chat limits and AI usage in /status | ✅ |
+| `f0159be` | fix/cleanup-and-bugfixes | feat: add Japan, Korea and Middle East sources; fewer false hashtags | ✅ |
+| `0fb9234` | fix/cleanup-and-bugfixes | feat: add a More stories button to /latest | ✅ |
+| `5487240` | fix/cleanup-and-bugfixes | feat: post a weekly roundup to the channel | ✅ |
+| `37c0a16` | fix/cleanup-and-bugfixes | feat: let users subscribe to a daily private digest | ✅ |
+| `a12fda1` | fix/cleanup-and-bugfixes | chore: turn on breaking alerts with a threshold measured on real data | ✅ |
+| `08a15b7` | fix/cleanup-and-bugfixes | feat: show headlines in Hindi or Telugu with /language | ✅ |
+| `c988eb9` | fix/cleanup-and-bugfixes | feat: mention possible downtime in the bot's About line | ✅ |
+| `c78b315` | fix/cleanup-and-bugfixes | fix: still answer button taps made while the bot was offline | ✅ |
+| `b711bc6` | fix/cleanup-and-bugfixes | feat: show /language in the command menu | ✅ |
+| `7eeb1a2` | fix/cleanup-and-bugfixes | fix: make buttons and AI answers easier to read on phones | ✅ |
+| `33b6478` | fix/cleanup-and-bugfixes | fix: widen /latest instead of showing nothing when saved filters match no news | ✅ |
+| `dd67190` | fix/cleanup-and-bugfixes | fix: keep digest text inside the message card on Android | ✅ |

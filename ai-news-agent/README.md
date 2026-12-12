@@ -74,6 +74,9 @@ Full step-by-step (including verification and firewall) is in [`docs/implementat
 - **Clearer digest:** 🔥 Top stories first, then Launches → Policy → Research → Industry; numbered, linked headlines with source and age. The channel post ends with "Ask @Ai_Vartha_Bot".
 - **AI summaries + chat (optional):** `LLM_PROVIDER=gemini` + `GEMINI_API_KEY` (or `anthropic`, `openai`, `groq`, `ollama`). Questions in a private chat get short answers from the collected stories, with source links, in the user's language. Limits: `CHAT_DAILY_LIMIT_USER=30`, `CHAT_DAILY_LIMIT_TOTAL=300`. Test: `ainews check-llm`. Details: `docs/SETUP_GUIDE.md` §4a–4b.
 
+## What's next
+Deploy to a server, then tune with a week of real data. Future ideas (more languages, topic subscriptions, smarter duplicate merging, an archive page) are listed in `docs/PROJECT_STATE.md` → Future scope and are built only if readers ask.
+
 ## Add a source (no code)
 Append to `config/sources.yaml`:
 ```yaml

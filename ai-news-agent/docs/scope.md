@@ -53,11 +53,12 @@ importance score · extractive summaries · SQLite · daily digest to channel ·
 `/latest /region /company /sources /status /publish` · logging, source-failure alerts.
 
 **Phase 2 (implemented, opt-in):** breaking alerts · per-region channels · Hacker News source · daily DB backups · Dockerfile · LLM summaries (env switch) · healthchecks.io ping.
-**Phase 2 (built 2026-12-12, interactive bot & AI):** interactive bot (welcome by first name, inline buttons for region/company, plain-text replies with chat shorthand, 4-item `/` menu, short help) · clearer digest (Top stories → Launches → Policy → Research → Industry, numbered linked headlines, story age) · switchable LLM provider (`LLM_PROVIDER=gemini|anthropic|openai|groq|ollama`, Gemini active) for summaries · LLM chat grounded in stored stories (source links, per-chat memory, any language, daily limits, keyword fallback) · channel footer pointing readers to the bot.
+**Phase 2 (built 2026-12-12, interactive bot & AI):** interactive bot (welcome by first name, inline buttons for region/company, plain-text replies with chat shorthand, short `/` menu, short help) · clearer digest (Top stories → Launches → Policy → Research → Industry, numbered linked headlines, story age) · switchable LLM provider (`LLM_PROVIDER=gemini|anthropic|openai|groq|ollama`, Gemini active) for summaries · LLM chat grounded in stored stories (source links, per-chat memory, any language, daily limits, keyword fallback) · channel footer pointing readers to the bot.
 **Phase 2 (still to do, data-driven):** tune weights/keywords after a week of output on the server. (JP, KR and Middle East sources added 2026-12-12.)
 
-**Phase 3:** multilingual sources with translation · embeddings-based clustering · weekly
-"what mattered" roundup · Postgres/S3 backup · small web dashboard · personal subscriptions (daily DM) · paging ("More ▸").
+**Phase 2 (also built 2026-12-12, owner asked):** offline handling (description/About note, missed messages answered) · `/ban` `/unban`, saved chat limits, AI usage in `/status`, red-team run · 6 new JP/KR/ME/CN/IN sources (29 total) · stricter topic hashtags, no-hype summaries · More stories ▸ paging · weekly Sunday roundup · `/subscribe` daily private digest · breaking alerts on (threshold 4.2) · `/language` English/Hindi/Telugu · mobile-friendly layout.
+
+**Phase 3 (future scope, only if readers ask):** more languages · topic subscriptions · regional channels (built, needs channels) · embeddings-based duplicate merging · non-English sources · LLM tagging/ranking if relevance < 80% · searchable archive/web page · Postgres. Full list and order: `PROJECT_STATE.md` → Future scope.
 
 ## 7. Out of scope
 - Republishing full article text (only headline + ≤300-char summary + link, with attribution).
