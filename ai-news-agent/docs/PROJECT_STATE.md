@@ -62,6 +62,10 @@ _Last updated: 2026-12-12_
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
 ## Session log
+### 2026-12-12 (Batch E: translation)
+- `/language` (English · हिन्दी · తెలుగు): `/latest`, More and `/subscribe` messages translated per page in one Gemini call, cached per story. Live: Hindi 8/8 good (3.8 s first time, 0.0 s cached). **Telugu first came back as mixed Tamil/Kannada/Bengali/Telugu letters** → added a script check (≥97% of non-Latin letters in the right Unicode block; else English, not cached) and named the script in the prompt → 15/16 clean over two runs, the bad one caught. 7 new tests; **184 pass**.
+- Skipped by owner decision: web dashboard, embeddings dedupe, Postgres.
+
 ### 2026-12-12 (Batch D: features)
 - **More stories ▸** under `/latest`: next 8, numbered on, up to 5 pages, never repeating (page = best of what earlier pages didn't show).
 - **Breaking alerts on**: `BREAKING_THRESHOLD=4.2`, max 2/day (score distribution of the last week: 4.2 → 3 alerts/week; the old hint 5.5 would never fire). Regional channels: steps in `SETUP_GUIDE.md` §4b2; owner creates the channels.

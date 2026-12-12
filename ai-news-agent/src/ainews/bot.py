@@ -24,6 +24,7 @@ from .db import Database
 from .digest import FLAGS
 from .pipeline import Pipeline, publish_breaking, publish_daily
 from .tagging import _COMPANY_RE, COMPANIES, REGION_CODES, match_company
+from .translate import LANGUAGES
 from .weekly import parse_schedule, publish_weekly
 
 log = logging.getLogger(__name__)
@@ -38,7 +39,8 @@ HELP = (
     "📰 /latest – today's top AI stories (buttons below it change region or company)\n"
     "🌍 /region – always show one region\n"
     "🏢 /company – always follow one company\n"
-    "🔔 /subscribe – get the top stories here every morning (/unsubscribe to stop)\n\n"
+    "🔔 /subscribe – get the top stories here every morning (/unsubscribe to stop)\n"
+    "🌐 /language – headlines in English, हिन्दी or తెలుగు\n\n"
     "<i>More:</i> /regions · /companies · /sources\n"
     "<i>Answers to questions are written by an AI model from the stories I collected. "
     "Tap the links to check the source.</i>"
@@ -117,6 +119,7 @@ async def _reply(update: Update, text: str, markup: InlineKeyboardMarkup | None 
 # ------------------------------------------------------------------ inline buttons
 # Callback data (Telegram limit: 64 bytes), "*" = no filter:
 #   l:<region>:<company>     show /latest with this filter (one-off, not saved)
+#   g:<lang>                 save the chat's language for headlines (/language)
 #   n:<page>:<region>:<company>  the next page of that /latest (More stories ▸), page 1..MAX_PAGES-1
 #   m:<r|c|b>:<region>:<company>  swap the buttons under a /latest result: region picker, company picker, back
 #   p:<r|c>:<value>          save a default region / company (the /region and /company pickers)
@@ -222,6 +225,8 @@ def parse_callback(data: str | None) -> tuple:
     parts = (data or "").split(":")
     if len(parts) == 3 and parts[0] == "l":
         return ("latest", _check_region(parts[1]), _check_company(parts[2]))
+    if len(parts) == 2 and parts[0] == "g" and parts[1] in LANGUAGES:
+        return ("lang", parts[1])
     if len(parts) == 4 and parts[0] == "n" and parts[1].isdigit() and 1 <= int(parts[1]) < MAX_PAGES:
         return ("more", int(parts[1]), _check_region(parts[2]), _check_company(parts[3]))
     if len(parts) == 4 and parts[0] == "m" and parts[1] in ("r", "c", "b"):
@@ -281,8 +286,12 @@ async def cmd_latest(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
 async def _send_latest(update: Update, c: AppContext, region: str | None, company: str | None,
                        page: int = 0) -> None:
+    lang = c.db.get_lang(update.effective_chat.id)
+    if lang != "en":
+        await _typing(update)  # translating a page takes a second or two the first time
     d = await asyncio.to_thread(
-        c.pipeline.prepare_digest, region=region, company=company, limit=8, lookback_hours=72, page=page
+        c.pipeline.prepare_digest, region=region, company=company, limit=8, lookback_hours=72, page=page,
+        lang=lang,
     )
     more = page + 1 if d.has_more and page + 1 < MAX_PAGES else None
     keyboard = latest_keyboard(region, company, more)
@@ -353,6 +362,19 @@ async def cmd_subscribe(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                          f"top stories ({_filter_label(region, company)}).\n"
                          "Change it with <code>/subscribe India</code> or <code>/subscribe OpenAI</code>; "
                          "stop with /unsubscribe.")
+
+
+def language_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=f"g:{code}")
+                                  for code, (label, _) in LANGUAGES.items()]])
+
+
+async def cmd_language(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    c = _ctx(context)
+    current = LANGUAGES[c.db.get_lang(update.effective_chat.id)][0]
+    note = "" if c.pipeline.summarizer.use_llm else "\n<i>(Translation needs an AI model; until one is set up, news stays in English.)</i>"
+    await _reply(update, f"Headlines and summaries are in <b>{current}</b>. Choose a language:{note}",
+                 language_keyboard())
 
 
 async def cmd_unsubscribe(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -526,6 +548,13 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         except BadRequest as exc:  # double tap: "message is not modified"
             if "not modified" not in str(exc).lower():
                 raise
+
+    elif action[0] == "lang":
+        c.db.set_lang(update.effective_chat.id, action[1])
+        await q.answer()
+        await q.edit_message_text(
+            f"Saved: news in <b>{LANGUAGES[action[1]][0]}</b>. Send /latest to see it. "
+            "Questions can be asked in any language.", parse_mode=ParseMode.HTML)
 
     else:  # "pref"
         _, which, value = action
@@ -717,7 +746,7 @@ async def send_subscriptions(context: ContextTypes.DEFAULT_TYPE) -> int:
             continue
         try:
             d = await asyncio.to_thread(c.pipeline.prepare_digest, region=region, company=company,
-                                        limit=8, lookback_hours=24)
+                                        limit=8, lookback_hours=24, lang=c.db.get_lang(chat_id))
             if not d.messages:
                 continue
             for i, m in enumerate(d.messages):
@@ -827,7 +856,7 @@ def build_application(ctx: AppContext) -> Application:
         ("start", cmd_start), ("help", cmd_help), ("latest", cmd_latest), ("region", cmd_region),
         ("company", cmd_company), ("regions", cmd_regions), ("companies", cmd_companies),
         ("sources", cmd_sources), ("status", cmd_status), ("ingest", cmd_ingest), ("publish", cmd_publish),
-        ("ban", cmd_ban), ("unban", cmd_unban), ("subscribe", cmd_subscribe), ("unsubscribe", cmd_unsubscribe),
+        ("ban", cmd_ban), ("unban", cmd_unban), ("subscribe", cmd_subscribe), ("unsubscribe", cmd_unsubscribe), ("language", cmd_language),
     ]:
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(TypeHandler(Update, block_banned), group=-2)  # first: banned users get nothing

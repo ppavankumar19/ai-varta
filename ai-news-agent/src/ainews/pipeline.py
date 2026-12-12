@@ -18,6 +18,7 @@ from .models import Article
 from .net import Http
 from .normalize import canonical_url, title_norm, url_hash
 from .summarizer import Summarizer
+from .translate import translate_articles
 from .tagging import looks_like_ai, tag_article
 
 log = logging.getLogger(__name__)
@@ -38,6 +39,7 @@ class Digest:
     article_ids: list
     message_ids: list = field(default_factory=list)  # article ids carried by each message
     has_more: bool = False                            # another page exists (the More ▸ button)
+    translated: bool = False                          # titles/summaries were machine-translated
 
 
 def rank_articles(articles: list[Article], now_ts: float, half_life_h: float = 48.0) -> None:
@@ -168,6 +170,7 @@ class Pipeline:
         lookback_hours: int | None = None,
         for_channel: bool = False,
         page: int = 0,
+        lang: str = "en",
     ) -> Digest:
         now = time.time()
         since = now - (lookback_hours or self.settings.lookback_hours) * 3600
@@ -186,14 +189,18 @@ class Pipeline:
                 if a.summary and from_llm:  # extractive is recomputed each time, never saved
                     self.db.set_summary(a.id, a.summary)
         local_now = datetime.now(ZoneInfo(self.settings.timezone))
-        parts = build_digest_parts(chosen, now=local_now, region=region, company=company,
+        shown = translate_articles(chosen, lang, self.db, self.summarizer) if lang != "en" else chosen
+        translated = any(a.title != b.title for a, b in zip(shown, chosen))
+        parts = build_digest_parts(shown, now=local_now, region=region, company=company,
                                    bot_username=self.bot_username if for_channel else None,
-                                   start=page * n + 1)
+                                   start=page * n + 1,
+                                   note="🌐 Translated by AI from English" if translated else "")
         return Digest(
             messages=[text for text, _ in parts],
             article_ids=[a.id for a in chosen],
             message_ids=[ids for _, ids in parts],
             has_more=bool(pool) and bool(chosen),
+            translated=translated,
         )
 
 

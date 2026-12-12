@@ -117,6 +117,7 @@ def build_digest_parts(
     company: str | None = None,
     bot_username: str | None = None,
     start: int = 1,
+    note: str = "",
 ) -> list[tuple[str, list]]:
     """Digest as a list of (message_html, [article ids in that message]).
     `bot_username` set = the channel version: the footer points readers to the bot (commands
@@ -157,6 +158,8 @@ def build_digest_parts(
         footer += f"</i>\n💬 Questions about this news? Ask @{html.escape(bot_username)}"
     else:
         footer += "</i>"
+    if note:
+        footer += f"\n<i>{html.escape(note)}</i>"
     blocks.append((footer, []))
     return split_parts(blocks)
 

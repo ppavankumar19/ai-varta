@@ -109,3 +109,6 @@ Saving every summary meant free ones saved *before* the API key existed blocked 
 
 ### Red-team with real calls, not only unit tests (2026-12-12)
 Unit tests proved the output side (links stripped, HTML escaped), but only real model calls showed two problems: the model attached citations to its refusals (looking as if sources backed a false claim), and one call hung for 8 minutes. Lesson: run a small set of attack prompts against the real model after every prompt change, and put a hard deadline around any call a user waits for (`asyncio.wait_for`), independent of the HTTP client's per-read timeout.
+
+### Check machine output you can't read yourself (2026-12-12)
+A Telugu translation looked plausible at a glance but mixed four scripts. When the output is in a language the team can't review, add a mechanical check (here: Unicode script ranges) that rejects bad output, and never cache output that hasn't passed it.

@@ -67,6 +67,11 @@ With an LLM configured (`LLM_PROVIDER`), plain text in private chats goes to `ch
 4. `render_reply`: escapes everything, strips markdown and any model-written URLs, turns `[id]` into numbered links to **our stored URLs** (unknown ids dropped), adds a sources list.
 5. Limits: 3 s cooldown, `CHAT_DAILY_LIMIT_USER` (30) and `CHAT_DAILY_LIMIT_TOTAL` (300) per day, in RAM (reset at midnight in `TIMEZONE` and on restart). Over the limit, failure, or no LLM → keyword replies.
 
+### 3.2f Translation (built, unit-tested, live-tested against Gemini)
+- `/language` → buttons `g:<en|hi|te>` → `chat_lang`. `/latest`, More pages and `/subscribe` messages pass `lang` to `prepare_digest`, which calls `translate.translate_articles` on the chosen stories just before formatting. The channel, weekly roundup and breaking alerts stay English.
+- One LLM call per page (JSON in/out, stories wrapped in `<items>` as untrusted data); results cached in `translations` (article id + language), so a story is translated once. Only title and summary change; URLs and sources come from the database.
+- Guards: unparseable JSON, unknown ids or empty titles → English. **Script check**: an item is kept only if ≥97% of its non-Latin letters are in the language's Unicode block (Devanagari / Telugu) — in a live test Gemini Flash-Lite mixed Tamil, Kannada and Bengali letters into Telugu. Rejected items stay English, are not cached, and are retried next time. Footer says "Translated by AI from English".
+
 ### 3.2e Personal subscriptions (built, unit-tested)
 - `/subscribe [region] [company]` (private chats only) saves a row in `subscriptions` (filter defaults to the chat's `/region` and `/company`); `/unsubscribe` deletes it.
 - At `DIGEST_TIME`, after the channel digest (first attempt only), each subscriber gets the top 8 of the last 24 h for their filter, with the /latest buttons; no matching stories = no message. 0.1 s between messages. A user who blocked the bot (`Forbidden`) is unsubscribed; banned users are skipped.
@@ -90,6 +95,7 @@ After each ingest, unposted stories from the last 6 h with `score ≥ threshold`
 | `llm_usage` | LLM calls, failures and tokens per day and kind (`summary` / `chat`), shown in `/status` |
 | `banned` | User ids the bot ignores (`/ban`, `/unban`); checked before every handler |
 | `subscriptions` | Chats that get the daily private digest, with their region / company filter |
+| `chat_lang`, `translations` | A chat's chosen language; cached translated title + summary per story and language (pruned with the stories) |
 
 ## 5. Extension points
 | To add… | Do this |
@@ -132,5 +138,5 @@ After each ingest, unposted stories from the last 6 h with `score ≥ threshold`
 ## 7. Planned 📐
 - LLM-based tagging and ranking (if a week of real output scores below 80% relevance)
 - Embedding-based story clustering instead of fuzzy titles
-- Non-English sources (would need translation of titles)
+- Non-English sources (translation of incoming titles)
 - Weekly roundup, personal subscriptions, paging (More ▸), Postgres, a small web dashboard

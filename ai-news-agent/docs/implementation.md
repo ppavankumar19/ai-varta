@@ -160,6 +160,7 @@ or (b) Litestream for continuous replication to S3-compatible storage, or (c) sw
 | `/status` | admin | DB counts, today's AI calls/failures/tokens and top chat users (ids only), last result per source |
 | `/ingest` `/publish` | admin | run a fetch / push the digest now |
 | `/subscribe [region] [company]` `/unsubscribe` | everyone (private chat) | daily private digest at `DIGEST_TIME`, last 24 h, own filter |
+| `/language` | everyone | headlines/summaries in English, Hindi or Telugu (AI-translated, cached) |
 | `/ban <id>` `/unban <id>` | admin | the bot ignores that user (ids come from `/status`); `/ban` alone lists them |
 
 Admins are the numeric IDs in `TELEGRAM_ADMIN_IDS`; with none configured, admin commands are disabled.

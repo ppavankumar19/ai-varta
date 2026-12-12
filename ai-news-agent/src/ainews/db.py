@@ -54,6 +54,11 @@ CREATE TABLE IF NOT EXISTS llm_usage(
   PRIMARY KEY(day, kind));
 CREATE TABLE IF NOT EXISTS subscriptions(
   chat_id INTEGER PRIMARY KEY, region TEXT, company TEXT, created_ts REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS chat_lang(
+  chat_id INTEGER PRIMARY KEY, lang TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS translations(
+  article_id INTEGER NOT NULL, lang TEXT NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL,
+  PRIMARY KEY(article_id, lang));
 CREATE TABLE IF NOT EXISTS banned(
   user_id INTEGER PRIMARY KEY, ts REAL NOT NULL, by_admin INTEGER);
 """
@@ -265,6 +270,7 @@ class Database:
         with self._lock, self._conn:
             self._conn.execute("DELETE FROM articles WHERE created_ts<?", (cutoff,))
             self._conn.execute("DELETE FROM fetch_log WHERE ts<?", (cutoff,))
+            self._conn.execute("DELETE FROM translations WHERE article_id NOT IN (SELECT id FROM articles)")
             self._conn.execute("DELETE FROM llm_usage WHERE day<?",
                                (time.strftime("%Y-%m-%d", time.gmtime(cutoff)),))
             self._conn.execute("DELETE FROM dup_urls WHERE ts<?", (cutoff,))
@@ -336,6 +342,34 @@ class Database:
     def subscriptions(self) -> list[sqlite3.Row]:
         with self._lock:
             return self._conn.execute("SELECT chat_id, region, company FROM subscriptions ORDER BY chat_id").fetchall()
+
+    def get_lang(self, chat_id: int) -> str:
+        with self._lock:
+            r = self._conn.execute("SELECT lang FROM chat_lang WHERE chat_id=?", (chat_id,)).fetchone()
+        return r["lang"] if r else "en"
+
+    def set_lang(self, chat_id: int, lang: str) -> None:
+        with self._lock, self._conn:
+            if lang == "en":
+                self._conn.execute("DELETE FROM chat_lang WHERE chat_id=?", (chat_id,))
+            else:
+                self._conn.execute("INSERT OR REPLACE INTO chat_lang(chat_id,lang) VALUES(?,?)", (chat_id, lang))
+
+    def get_translations(self, article_ids: list[int], lang: str) -> dict[int, tuple[str, str]]:
+        if not article_ids:
+            return {}
+        marks = ",".join("?" * len(article_ids))
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT article_id,title,summary FROM translations WHERE lang=? AND article_id IN ({marks})",
+                [lang, *article_ids]).fetchall()
+        return {r["article_id"]: (r["title"], r["summary"]) for r in rows}
+
+    def save_translations(self, lang: str, items: dict[int, tuple[str, str]]) -> None:
+        with self._lock, self._conn:
+            self._conn.executemany(
+                "INSERT OR REPLACE INTO translations(article_id,lang,title,summary) VALUES(?,?,?,?)",
+                [(aid, lang, t, s) for aid, (t, s) in items.items()])
 
     def ban(self, user_id: int, by_admin: int | None) -> None:
         with self._lock, self._conn:

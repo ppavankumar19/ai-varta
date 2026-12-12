@@ -56,6 +56,7 @@ Full step-by-step (including verification and firewall) is in [`docs/implementat
 | `/start` | greeting with quick-start buttons |
 | plain text (private chat) | with an LLM: any question ("what did Google announce?") → short answer with source links, follow-ups and any language; without: `news` · `OpenAI` · `India` → latest stories. `hi` → greeting |
 | `/subscribe [region] [company]` · `/unsubscribe` | private daily message at `DIGEST_TIME` with the top stories of the last 24 h (uses your saved /region and /company unless given) |
+| `/language` | headlines and summaries in English, हिन्दी or తెలుగు (AI-translated once per story, cached; channel stays English) |
 | `/help` | how to use (the `/` menu shows only /latest, /region, /company, /subscribe, /help) |
 | `/regions` `/companies` `/sources` | lists (still work; listed under "More" in /help) |
 | `/status` `/ingest` `/publish` | admin only (`/status` also shows today's AI calls, tokens and top chat users) |
