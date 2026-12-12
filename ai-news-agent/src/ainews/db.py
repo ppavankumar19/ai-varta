@@ -306,6 +306,11 @@ class Database:
             self._conn.execute("DELETE FROM chat_usage WHERE day<?", (day,))  # only today matters
         return True
 
+    def last_fetch_ts(self) -> float | None:
+        with self._lock:
+            r = self._conn.execute("SELECT MAX(ts) t FROM fetch_log").fetchone()
+        return r["t"] if r and r["t"] is not None else None
+
     def top_chat_users(self, day: str, n: int = 5) -> list[sqlite3.Row]:
         with self._lock:
             return self._conn.execute(

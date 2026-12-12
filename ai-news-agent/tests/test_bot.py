@@ -346,3 +346,25 @@ def test_menu_lists_language():
     import inspect
     from ainews.bot import _post_init
     assert 'BotCommand("language"' in inspect.getsource(_post_init)
+
+
+def test_empty_saved_filter_widens_and_says_so():
+    p = _big_pipeline(4)
+    p.run_ingest()
+    p.settings = dataclasses.replace(p.settings, lookback_hours=24 * 365)
+    context = _context(p)
+    upd = _update("l:in:xAI")                                     # India + xAI: nothing stored
+    asyncio.run(on_button(upd, context))
+    sent = [c.args[0] for c in upd.effective_message.reply_text.await_args_list]
+    assert "No news for" in sent[0] and "xAI" in sent[0] and "instead" in sent[0]
+    assert any("AI Varta" in m for m in sent[1:])                 # and then real stories
+
+
+def test_restart_does_not_refetch_too_soon():
+    from ainews.bot import first_ingest_delay
+    from ainews.db import Database
+    db = Database(":memory:")
+    assert first_ingest_delay(db, 3600, now=1000.0) == 5.0         # never fetched: start now
+    db._conn.execute("INSERT INTO fetch_log(source_id, ts, ok) VALUES('a', 1000.0, 1)")
+    assert first_ingest_delay(db, 3600, now=1600.0) == 3000.0      # 10 min ago: wait 50 min
+    assert first_ingest_delay(db, 3600, now=9000.0) == 5.0         # long ago: start now

@@ -294,6 +294,21 @@ async def _send_latest(update: Update, c: AppContext, region: str | None, compan
         c.pipeline.prepare_digest, region=region, company=company, limit=8, lookback_hours=72, page=page,
         lang=lang,
     )
+    if not d.messages and page == 0 and (region or company):
+        # Saved filters are easy to forget ("India + xAI" can be empty for days): widen instead of
+        # showing nothing, and say so.
+        wanted = _filter_label(region, company)
+        for r2, c2 in dict.fromkeys([(region, None), (None, company), (None, None)]):
+            if (r2, c2) == (region, company):
+                continue
+            d = await asyncio.to_thread(
+                c.pipeline.prepare_digest, region=r2, company=c2, limit=8, lookback_hours=72, lang=lang)
+            if d.messages:
+                region, company = r2, c2
+                await _reply(update, f"No news for <b>{wanted}</b> in the last 3 days, so here's "
+                                     f"<b>{_filter_label(region, company)}</b> instead.\n"
+                                     "<i>Saved filters: /region and /company (choose \"All\" to clear).</i>")
+                break
     more = page + 1 if d.has_more and page + 1 < MAX_PAGES else None
     keyboard = latest_keyboard(region, company, more)
     if not d.messages:
@@ -858,6 +873,16 @@ async def _post_init(app: Application) -> None:
         log.warning("could not set bot description: %s", type(exc).__name__)
 
 
+def first_ingest_delay(db: Database, interval_s: float, now: float | None = None) -> float:
+    """Seconds until the first fetch after a start. Restarts must not re-fetch every site (polite
+    crawling; several restarts in a row got us rate-limited), so wait until a full interval has
+    passed since the last fetch. Never fetched, or long ago: start after 5 s."""
+    last = db.last_fetch_ts()
+    if last is None:
+        return 5.0
+    return max(5.0, interval_s - ((now or time.time()) - last))
+
+
 def build_application(ctx: AppContext) -> Application:
     s = ctx.settings
     if not s.telegram_token:
@@ -880,7 +905,8 @@ def build_application(ctx: AppContext) -> Application:
     app.add_error_handler(on_error)
 
     hh, mm = (int(x) for x in s.digest_time.split(":"))
-    app.job_queue.run_repeating(ingest_job, interval=s.ingest_interval_min * 60, first=5, name="ingest")
+    app.job_queue.run_repeating(ingest_job, interval=s.ingest_interval_min * 60,
+                                first=first_ingest_delay(ctx.db, s.ingest_interval_min * 60), name="ingest")
     app.job_queue.run_daily(digest_job, time=dtime(hh, mm, tzinfo=ZoneInfo(s.timezone)), data=0, name="digest")
     weekly = parse_schedule(s.weekly_roundup)
     if weekly:

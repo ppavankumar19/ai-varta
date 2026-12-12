@@ -32,6 +32,7 @@ The same bot answers on-demand commands such as `/latest cn` or `/latest OpenAI`
 ## 3. Data flow
 
 ### 3.1 Ingest (hourly) ✅ — "collect and store"
+- After a restart the first fetch waits until a full interval has passed since the last one (`first_ingest_delay`), so restarts don't re-fetch every site.
 1. **Fetch** (`fetchers/`): one `Fetcher` class per source type: `rss`/`atom` (feedparser; text from the entry summary, or its content with `text_from: content`), `html` (CSS selector on a listing page; robots.txt checked; headline from a heading inside the link, teaser as summary; date from the card's `<time>`, ISO or readable text), `hn` (Hacker News Algolia API, ≥30 points).
 2. **HTTP** (`net.py`): ≥1 s between requests to the same host; network errors, 429 and 5xx are retried 3× with backoff; conditional GET (ETag / Last-Modified). The ETag is saved only after the feed parses.
 3. **Normalize** (`normalize.py`): HTML → text (1,500-character cap), canonical URL (https, no `www.`, no `utm_*` / tracking parameters, no fragment), `url_hash = sha1(url)`. Items older than 72 h are skipped.
@@ -55,6 +56,7 @@ The same bot answers on-demand commands such as `/latest cn` or `/latest OpenAI`
 - **More stories ▸** (above the other buttons, only when more exist): the next 8 of the last 72 h, numbered on (9–16…), up to 5 pages. A page is the best of what earlier pages did not show, so stories never repeat.
 - Callback data ≤64 bytes: `l:<region>:<company>`, `n:<page>:<region>:<company>`, `m:<r|c|b>:<region>:<company>`, `p:<r|c>:<value>`, `*` = no filter. It comes back from the client, so it is validated against `REGION_CODES` / `COMPANIES`; anything else gets "This button has expired". Refresh taps share the 3 s per-user cooldown.
 
+- Empty result with saved filters (e.g. India + xAI): `/latest` widens to region only, then company only, then all, and says so ("No news for … so here's … instead").
 - Mobile layout: at most **2 buttons per row** everywhere (3 per row cut labels off on phones).
 
 ### 3.2b Plain-text messages 🚧 (built and unit-tested; not yet tried in Telegram)
