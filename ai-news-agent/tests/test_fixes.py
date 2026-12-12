@@ -331,17 +331,17 @@ def test_digest_puts_top_stories_first_then_sections_in_order():
     arts = [_art(1, "policy"), _art(2, "company"), _art(3, "news"), _art(4, "research"), _art(5, "news"),
             _art(6, "policy"), _art(7, "company")]
     text = "\n".join(t for t, _ in build_digest_parts(arts, now=datetime(2026, 12, 12, 8, 0, tzinfo=timezone.utc)))
-    order = ["TOP STORIES", "LAUNCHES &amp; MODELS", "POLICY &amp; REGULATION", "RESEARCH", "INDUSTRY &amp; BUSINESS"]
+    order = ["Top stories", "Launches &amp; models", "Policy &amp; regulation", "Research", "Industry &amp; business"]
     positions = [text.index(h) for h in order]
     assert positions == sorted(positions)
-    assert text.index(">Story 1<") < text.index("LAUNCHES")              # top-ranked policy story leads
+    assert text.index(">Story 1<") < text.index("Launches")              # top-ranked policy story leads
     assert "&AMP;" not in text and "2h ago" in text and "🟢" not in text
 
 
 def test_small_digest_has_no_top_block_and_ids_are_kept():
     arts = [_art(1, "company"), _art(2, "policy")]
     parts = build_digest_parts(arts, now=datetime(2026, 12, 12, 8, 0, tzinfo=timezone.utc))
-    assert "TOP STORIES" not in parts[0][0]
+    assert "Top stories" not in parts[0][0]
     assert sorted(i for _, ids in parts for i in ids) == [1, 2]
 
 
@@ -400,3 +400,10 @@ def test_new_regional_sources_load():
     ids = {s.id: s for s in load_sources(Path(__file__).parent.parent / "config" / "sources.yaml")}
     assert {"scmp-tech", "japan-today-tech", "nikkei-asia", "businesskorea", "wamda", "yourstory"} <= set(ids)
     assert ids["japan-today-tech"].region == "global"          # wire-heavy: region comes from keywords
+
+
+def test_no_all_caps_headings_or_bold_headlines_for_android():
+    arts = [_art(i, k) for i, k in enumerate(["policy", "company", "news", "research", "news", "policy", "company"], 1)]
+    text = "\n".join(t for t, _ in build_digest_parts(arts, now=datetime(2026, 12, 12, 8, 0, tzinfo=timezone.utc)))
+    assert "TOP STORIES" not in text and "LAUNCHES" not in text
+    assert "<b>1." not in text and '1. <a href="https://e.com/' in text      # headline = plain link

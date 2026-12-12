@@ -9,11 +9,13 @@ from .models import Article
 
 # Shown in this order, after "Top stories". Most readers come for launches; policy next because it
 # changes what companies may do; research and general industry news after that.
+# Normal case, not ALL CAPS: Telegram for Android measures bold text slightly too narrow, and
+# wide bold capital lines spilled out of the message card on phones.
 SECTIONS = [
-    ("launches", "🚀 LAUNCHES &amp; MODELS"),
-    ("policy", "🏛 POLICY &amp; REGULATION"),
-    ("research", "🔬 RESEARCH"),
-    ("industry", "📰 INDUSTRY &amp; BUSINESS"),
+    ("launches", "🚀 Launches &amp; models"),
+    ("policy", "🏛 Policy &amp; regulation"),
+    ("research", "🔬 Research"),
+    ("industry", "📰 Industry &amp; business"),
 ]
 TOP_N = 3            # "Top stories" block: best-ranked stories, any section
 TOP_MIN_TOTAL = 6    # below this many stories a separate top block is just noise
@@ -58,7 +60,7 @@ def format_item(a: Article, number: int | None = None, now_ts: float | None = No
     title = html.escape(a.title[:200])
     link = html.escape(a.url, quote=True)
     num = f"{number}. " if number else ""
-    lines = [f'<b>{num}<a href="{link}">{title}</a></b>']
+    lines = [f'{num}<a href="{link}">{title}</a>']  # a plain link: long bold lines overflowed on Android
     if a.summary:
         lines.append(html.escape(a.summary[:300]))
     meta = [f'{FLAGS.get(a.region, "🌐")} {html.escape(a.source_name)}']
@@ -140,7 +142,7 @@ def build_digest_parts(
     blocks: list[tuple[str, list]] = [(header, [])]
 
     top = articles[:TOP_N] if len(articles) >= TOP_MIN_TOTAL and start == 1 else []
-    groups = [("top", "🔥 TOP STORIES", top)]
+    groups = [("top", "🔥 Top stories", top)]
     rest = articles[len(top):]
     groups += [(key, label, [a for a in rest if section_of(a) == key]) for key, label in SECTIONS]
 

@@ -96,8 +96,8 @@ def build_weekly(pipeline: Pipeline, now_ts: float | None = None) -> list[str]:
     for n, a in enumerate(stories, 1):  # one block per story, so long weeks split cleanly
         url = html.escape(a.url, quote=True)
         day = datetime.fromtimestamp(a.published_ts, tz).strftime("%a")
-        item = f'{n}. <a href="{url}"><b>{html.escape(a.title)}</b></a>\n<i>{html.escape(a.source_name)} · {day}</i>'
-        blocks.append(((f"<b>📌 TOP STORIES OF THE WEEK</b>\n\n{item}" if n == 1 else item), [a.id]))
+        item = f'{n}. <a href="{url}">{html.escape(a.title)}</a>\n<i>{html.escape(a.source_name)} · {day}</i>'
+        blocks.append(((f"<b>📌 Top stories of the week</b>\n\n{item}" if n == 1 else item), [a.id]))
     footer = "<i>The 10 most important AI stories of the last 7 days · tap a headline to read</i>"
     if pipeline.bot_username:
         footer += f"\n💬 Questions? Ask @{html.escape(pipeline.bot_username)}"

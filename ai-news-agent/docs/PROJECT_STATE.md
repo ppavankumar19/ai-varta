@@ -62,6 +62,9 @@ _Last updated: 2026-12-12_
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
 ## Session log
+### 2026-12-12 (Android: text outside the message card)
+- Owner (Android, wants every phone): headings and text spilled out of the message card. Stored text checked first: no unbreakable characters or long words (1 non-breaking hyphen in 369 stories). Likely cause: Telegram for Android measures bold text slightly too narrow, worst for wide ALL-CAPS bold lines. Fix without a screenshot (owner's choice): section headings in normal case, headlines as plain (blue) links instead of bold links — digest, /latest, breaking alerts, weekly roundup. Owner to confirm on the phone. **192 pass**.
+
 ### 2026-12-12 (log check: /latest empty, restart fetches)
 - `/latest` "gave nothing" for the owner: saved filters were India + xAI, and xAI had 0 stories in 72 h. Now an empty filtered result widens (region → company → all) with a note.
 - Log: 5 sources failing — VentureBeat 429, Import AI / Synced / Euractiv 403 since the start (Euractiv now redirects to rapporteur.com; recheck from the server), BusinessKorea 403 after working once. Cause made worse by us: every restart fetched all sources within 5 s (5 restarts in 30 min → VentureBeat hit 6×/hour). Fixed: first fetch after a start waits until an hour has passed since the last fetch. **191 pass**.

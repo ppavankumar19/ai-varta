@@ -291,7 +291,7 @@ def test_pages_never_repeat_and_numbering_continues():
     assert not set(one.article_ids) & set(two.article_ids) and not set(two.article_ids) & set(three.article_ids)
     assert one.has_more and two.has_more and not three.has_more
     text2 = "\n".join(two.messages)
-    assert "More stories</b> (6–10)" in text2 and "TOP STORIES" not in text2 and "6." in text2
+    assert "More stories</b> (6–10)" in text2 and "Top stories" not in text2 and "6." in text2
 
 
 def test_more_button_data_is_validated():

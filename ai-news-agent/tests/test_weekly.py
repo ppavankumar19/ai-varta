@@ -41,7 +41,7 @@ def _pipeline(n=12, llm=None):
 def test_weekly_without_llm_is_a_numbered_list():
     msgs = build_weekly(_pipeline())
     text = "\n".join(msgs)
-    assert "Week in AI" in text and "TOP STORIES OF THE WEEK" in text
+    assert "Week in AI" in text and "Top stories of the week" in text
     assert "1. <a href=" in text and "10. <a href=" in text and "11. <a href=" not in text
 
 
@@ -63,7 +63,7 @@ def test_weekly_llm_failure_posts_list_only():
         def complete(self, *a, **k):
             raise RuntimeError("down")
     text = "\n".join(build_weekly(_pipeline(llm=Broken())))
-    assert "TOP STORIES OF THE WEEK" in text
+    assert "Top stories of the week" in text
 
 
 def test_quiet_week_is_skipped_and_stories_stay_unposted():
