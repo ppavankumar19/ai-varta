@@ -29,9 +29,9 @@ text (e.g. a US outlet writing about the EU AI Act is tagged `us` + `eu`). Filte
 | Tier | Type | Examples (all in `config/sources.yaml`) | Access |
 |---|---|---|---|
 | 1 | Company / lab blogs | OpenAI, Google AI, DeepMind, Microsoft AI, NVIDIA, Hugging Face, AWS ML | RSS/Atom |
-| 1 | AI-focused outlets | TechCrunch AI, The Verge AI, MIT Technology Review, VentureBeat AI, Import AI | RSS/Atom |
-| 2 | Regional outlets | Synced, Pandaily (CN); Analytics India Magazine (IN) | RSS |
-| 2 | Government / policy | GOV.UK AI search feed, Euractiv Digital (AI-filtered) | Atom/RSS |
+| 1 | AI-focused outlets | TechCrunch AI, The Verge AI, MIT Technology Review, VentureBeat AI, The Decoder | RSS/Atom |
+| 2 | Regional outlets | Sixth Tone, Pandaily, SCMP (CN); Yonhap (KR); Analytics India Magazine and others (IN) | RSS |
+| 2 | Government / policy | GOV.UK AI search feed, EU Digital Strategy news (AI-filtered) | Atom/RSS |
 | 3 | Research | arXiv cs.AI (disabled by default — very high volume) | RSS |
 | 3 | No-feed sites | Anthropic news page (HTML scraper, disabled by default) | HTML, robots.txt honoured |
 | Later | APIs | Hacker News (Algolia), GDELT, NewsAPI-type aggregators, Reddit, X | Official APIs, key + quota |

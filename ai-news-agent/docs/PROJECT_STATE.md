@@ -25,7 +25,7 @@ _Last updated: 2026-12-12_
 
 ## Next action
 1. **Owner:** server deploy (`SETUP_GUIDE.md` §3): a small Ubuntu VPS with SSH, `.env` copied by the owner (keys never through chat).
-2. On the server: `ainews check-sources`; disable or replace what still fails (VentureBeat, Import AI, Synced, Euractiv — Euractiv's feed now redirects to rapporteur.com; BusinessKorea was blocked after restarts).
+2. On the server: `ainews check-sources`; disable or replace anything that fails there (all 27 enabled pass from the laptop since 2026-12-14).
 3. **Owner:** healthchecks.io check → `HEALTHCHECK_URL` (§4c); channel description (§2.1); optional regional channels (§4b2).
 4. Live check in Telegram on Android and iPhone: `/start`, `/latest` → More, a question, `/subscribe`, `/language`, the Sunday roundup.
 5. After ~7 days of digests: relevance spot check (≥80%), tune weights / keywords / `DEDUPE_THRESHOLD` / `BREAKING_THRESHOLD`.
@@ -94,7 +94,7 @@ _Agreed order (2026-12-12): deploy first, tune with real data, then build only w
 | ❌ Blocked from the laptop | venturebeat-ai (429), importai (403; jack-clark.net mirror also 403), synced (403), euractiv-digital (403, redirects to rapporteur.com). **Re-check from the server.** |
 
 ## Known issues
-- 5 enabled sources fail from the laptop: VentureBeat (429), Import AI, Synced, Euractiv (403; Euractiv's feed now redirects to rapporteur.com), BusinessKorea (403 after repeated restarts). Recheck from the server.
+- Feed URLs rot: re-run `check-sources` now and then (6 feeds replaced on 2026-12-14). Import AI (newsletter) has no working feed for bots, so research-style commentary is thinner.
 - A story's primary region is its source's region, so global AI news from Indian outlets shows up in the India digest (keyword region tags are added on top). A smarter region rule is a later improvement.
 - Rule-based tagging still misses nuance. Since 2026-12-12 a topic needs the headline or 2 mentions (fixed the TCS → #policy case for new stories; stories stored earlier keep their old tags). Tone is still computed but no longer shown.
 - Translation uses Gemini Flash-Lite: Hindi good; Telugu occasionally mixes scripts — the script check keeps those stories in English.
@@ -104,6 +104,10 @@ _Agreed order (2026-12-12): deploy first, tune with real data, then build only w
 - Feeds are fetched one after another; that's fine up to ~50 sources.
 
 ## Session log
+### 2026-12-14 (failing sources replaced)
+- `check-sources` showed 6 failing: VentureBeat (429), Import AI, Synced, Euractiv, BusinessKorea (403), Microsoft AI (redirect loop). Probed ~30 feeds; replaced: VentureBeat → its FeedBurner AI feed (7/7 AI); Import AI → The Decoder (10/10 AI); Synced → Sixth Tone (cn, 6/30 after AI filter); Euractiv → EU Digital Strategy (eu policy, 3/10); BusinessKorea → Yonhap English (kr, 4/30); Microsoft topic feed → Microsoft Source main feed + AI filter (6/10). Rejected: jack-clark.net, TechNode, Caixin, Science|Business (403), KrASIA, China Daily, Euronews (404), Global Times (3/50 AI, stale), Korea Herald / Korea Times (empty).
+- **0 failing** of 27 enabled; **192 tests pass**.
+
 ### 2026-12-12 (Android: text outside the message card)
 - Owner (Android, wants every phone): headings and text spilled out of the message card. Stored text checked first: no unbreakable characters or long words (1 non-breaking hyphen in 369 stories). Likely cause: Telegram for Android measures bold text slightly too narrow, worst for wide ALL-CAPS bold lines. Fix without a screenshot (owner's choice): section headings in normal case, headlines as plain (blue) links instead of bold links — digest, /latest, breaking alerts, weekly roundup. Owner to confirm on the phone. **192 pass**.
 
