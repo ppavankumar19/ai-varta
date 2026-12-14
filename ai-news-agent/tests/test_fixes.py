@@ -398,7 +398,7 @@ def test_new_regional_sources_load():
     from pathlib import Path
     from ainews.config import load_sources
     ids = {s.id: s for s in load_sources(Path(__file__).parent.parent / "config" / "sources.yaml")}
-    assert {"scmp-tech", "japan-today-tech", "nikkei-asia", "businesskorea", "wamda", "yourstory"} <= set(ids)
+    assert {"scmp-tech", "japan-today-tech", "nikkei-asia", "yonhap", "wamda", "yourstory"} <= set(ids)
     assert ids["japan-today-tech"].region == "global"          # wire-heavy: region comes from keywords
 
 
