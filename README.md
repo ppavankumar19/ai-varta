@@ -5,11 +5,11 @@ government feeds (US, EU, UK, China, India, global), removes duplicates, ranks a
 stories, and posts a compact **daily digest to a Telegram channel**. The same bot answers
 `/latest cn`, `/latest OpenAI` and similar commands on demand.
 
-**Status: code complete, not deployed yet.** All tests pass (29). A live run from a laptop collected
+**Status: code complete, not deployed yet.** All tests pass (192). A live run from a laptop collected
 83 stories from 12 working sources and built a 12-story digest. Telegram setup and server deployment are next.
 
 ## Built
-- 20 configured sources (17 enabled) (RSS/Atom, HTML scraper with robots.txt check, Hacker News API); add a source with one YAML line
+- 29 configured sources (27 enabled) (RSS/Atom, HTML scraper with robots.txt check, Hacker News API); add a source with one YAML line
 - Polite fetching: per-site throttle, retries, conditional GET (ETag / 304)
 - Exact (canonical URL) and fuzzy (headline similarity) de-duplication; wider coverage raises a story's score
 - Rule-based tags: 22 companies, 9 regions, 8 topics, tone, and a transparent importance score
@@ -26,7 +26,7 @@ stories, and posts a compact **daily digest to a Telegram channel**. The same bo
 - Embedding-based story clustering, weekly roundup, subscriptions, dashboard
 
 ## Known limitations
-- 5 of the 17 enabled feeds were blocked from a home connection (403/429/timeouts); they need a check from the server.
+- Some feeds block bots from home connections (403/429/timeouts); six were replaced on 2026-12-14. Run `ainews check-sources` from the server.
 - Tagging is rule-based (regex), so it can mislabel a story. It's a ranking aid, not ground truth.
 
 ## Quick start
@@ -38,7 +38,7 @@ cd ai-varta/ai-news-agent
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt && pip install -e .
 cp .env.example .env        # set PUBLISHERS=console for a local test
-pytest -q                   # 29 passed
+pytest -q                   # 192 passed
 ainews check-sources        # which feeds work from this machine
 ainews ingest && ainews digest
 ```
